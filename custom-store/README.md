@@ -19,7 +19,9 @@ it edits the extension's settings. Others are added: `Manage Sources`
 
 A Git source is cloned once into `~/.cache/custom-store/<hash>`
 (`XDG_CACHE_HOME` honoured) and read from the cache afterwards, so opening the
-store makes no network call; `Refresh` pulls. GitHub, GitLab, Codeberg,
+store makes no network call; `Refresh` fetches the branch again and resets the
+cached copy to it, so a lockfile rewritten by an install or an upstream rebase
+does not leave the store stuck on an old listing. GitHub, GitLab, Codeberg,
 Bitbucket, `ssh://`/`git@`/`file://` or `.git` count as Git; every other
 `http(s)` URL is an index. A private repository fails instead of waiting for
 credentials — the launcher has no terminal to type them.

@@ -146,6 +146,27 @@ async function main() {
     );
   });
 
+  await check("a refresh replaces the clone even after its files were changed", async () => {
+    const [cached] = await fs.readdir(join(cacheHome, "custom-store"));
+    const manifest = join(cacheHome, "custom-store", String(cached), "beta", "package.json");
+    await fs.writeFile(
+      manifest,
+      JSON.stringify({
+        name: "beta",
+        title: "Edited Locally",
+        description: "Changed in the cache.",
+        commands: [{ name: "beta", title: "Beta", description: "Beta runs." }],
+      }),
+    );
+
+    await writeBundle(join(repo, "beta"), "beta", "Beta Renamed");
+    await commit(repo, "rename beta");
+
+    const { entries, failures } = await loadSources([remote], true);
+    assert.deepEqual(failures, [], "a dirty cache is not an error");
+    assert.equal(entries.find((entry) => entry.id === "beta")?.title, "Beta Renamed");
+  });
+
   await check("a repository that cannot be cloned is a failure with git's own words", async () => {
     const { entries, failures } = await loadSources([pathToFileURL(join(root, "no-repo")).toString()]);
     assert.deepEqual(entries, []);

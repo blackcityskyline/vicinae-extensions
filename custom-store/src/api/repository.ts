@@ -217,12 +217,17 @@ async function checkout(
   if (!refresh) return { dir };
 
   try {
-    await git(["-C", dir, "pull", "--ff-only", "--quiet"], 120_000);
+    // The clone is a read-only cache, so its tree is replaced, not merged. A
+    // pull refuses when the cache is dirty — an `npm install` in it rewrites a
+    // lockfile — and `--ff-only` refuses when the upstream branch was rebased.
+    // Neither is a reason to keep listing an old checkout.
+    await git(["-C", dir, "fetch", "--depth", "1", "--quiet", "origin", "HEAD"], 120_000);
+    await git(["-C", dir, "reset", "--hard", "--quiet", "FETCH_HEAD"], 60_000);
     return { dir };
   } catch (error) {
     // The stale clone still lists what it listed the last time; the failure is
     // worth saying out loud, but it should not empty the store.
-    return { dir, failure: `git pull failed, showing the cached copy: ${failureText(error)}` };
+    return { dir, failure: `Refresh failed, showing the cached copy: ${failureText(error)}` };
   }
 }
 
