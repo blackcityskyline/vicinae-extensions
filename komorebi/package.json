@@ -1,0 +1,69 @@
+{
+  "name": "komorebi",
+  "title": "Komorebi",
+  "description": "Change and inspect komorebi workspace layouts through komorebic. Needs komorebi running.",
+  "categories": [
+    "System"
+  ],
+  "license": "MIT",
+  "platforms": [
+    "Windows"
+  ],
+  "author": "black",
+  "contributors": [],
+  "pastContributors": [],
+  "icon": "extension_icon.png",
+  "commands": [
+    {
+      "name": "layout",
+      "title": "Change Layout",
+      "subtitle": "Focused workspace",
+      "description": "Apply, flip or cycle a komorebi layout on the focused workspace.",
+      "mode": "view",
+      "keywords": [
+        "komorebi",
+        "layout",
+        "bsp",
+        "columns",
+        "rows",
+        "stack",
+        "grid",
+        "scrolling",
+        "tile",
+        "window manager"
+      ]
+    },
+    {
+      "name": "workspaces",
+      "title": "Workspace Layouts",
+      "subtitle": "Every monitor and workspace",
+      "description": "List monitors and workspaces with their layout, focus one, or set the layout it returns to.",
+      "mode": "view",
+      "keywords": [
+        "komorebi",
+        "workspace",
+        "monitor",
+        "layout",
+        "focus"
+      ]
+    }
+  ],
+  "preferences": [],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint",
+    "check": "tsc --noEmit -p tsconfig.json --noUnusedLocals",
+    "test": "tsx test/komorebi.test.ts && tsx test/api.test.ts"
+  },
+  "dependencies": {
+    "@raycast/utils": "^2.3.2",
+    "@vicinae/api": "^0.29.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.1",
+    "@types/react": "^19.2.18",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.2"
+  }
+}
