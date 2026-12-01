@@ -8,6 +8,9 @@ import {
   parseState,
   retileArgs,
   setLayoutArgs,
+  toggleMonocleArgs,
+  togglePauseArgs,
+  toggleTilingArgs,
 } from "~/utils/komorebi";
 import type { KomorebiState, Workspace } from "~/utils/komorebi";
 
@@ -78,13 +81,6 @@ export async function getState(): Promise<KomorebiResult<KomorebiState>> {
   return { ok: true, value: state };
 }
 
-/** The focused workspace's layout, which komorebi answers without the whole state. */
-export async function getFocusedLayout(): Promise<KomorebiResult<string>> {
-  const result = await execute(["query", "focused-workspace-layout"]);
-  if (!result.ok) return result;
-  return { ok: true, value: result.value.trim() };
-}
-
 export function changeLayout(value: string): Promise<KomorebiResult<string>> {
   return execute(changeLayoutArgs(value));
 }
@@ -99,6 +95,18 @@ export function cycleLayout(direction: "next" | "previous"): Promise<KomorebiRes
 
 export function retile(): Promise<KomorebiResult<string>> {
   return execute(retileArgs());
+}
+
+export function toggleTiling(): Promise<KomorebiResult<string>> {
+  return execute(toggleTilingArgs());
+}
+
+export function toggleMonocle(): Promise<KomorebiResult<string>> {
+  return execute(toggleMonocleArgs());
+}
+
+export function togglePause(): Promise<KomorebiResult<string>> {
+  return execute(togglePauseArgs());
 }
 
 export function focusWorkspace(workspace: Workspace): Promise<KomorebiResult<string>> {

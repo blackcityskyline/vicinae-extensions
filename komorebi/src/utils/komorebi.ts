@@ -109,6 +109,12 @@ export type Workspace = {
   name: string | null;
   layout: string;
   focused: boolean;
+  /** `tile` in the state JSON: false means the workspace is on the floating layer. */
+  tiling: boolean;
+  /** `monocle_container` is set: every window is stacked over the others. */
+  monocle: boolean;
+  /** `is_paused` lives on `State`, so every workspace of a state carries the same value. */
+  paused: boolean;
 };
 
 export type Monitor = {
@@ -131,6 +137,8 @@ export function parseState(stdout: string): KomorebiState | null {
   const monitorRing = asRecord(root?.monitors);
   if (!root || !monitorRing || !Array.isArray(monitorRing.elements)) return null;
 
+  const paused = root.is_paused === true;
+
   const monitors = monitorRing.elements.map((value, monitorIndex) => {
     const monitor = asRecord(value) ?? {};
     const workspaceRing = asRecord(monitor.workspaces) ?? {};
@@ -151,6 +159,9 @@ export function parseState(stdout: string): KomorebiState | null {
               : null,
         layout: layoutTitle(workspace.layout),
         focused: index === focusedWorkspace,
+        tiling: workspace.tile !== false,
+        monocle: asRecord(workspace.monocle_container) !== null,
+        paused,
       };
     });
 
@@ -159,6 +170,23 @@ export function parseState(stdout: string): KomorebiState | null {
   });
 
   return { monitors };
+}
+
+/** The workspace komorebi has focused, over every monitor. */
+export function focusedWorkspace(state: KomorebiState): Workspace | null {
+  return state.monitors.flatMap((monitor) => monitor.workspaces).find((workspace) => workspace.focused) ?? null;
+}
+
+/**
+ * What the bar's layout widget prints for a workspace, in the bar's order
+ * (`MonitorInfo::resolve_layout`): monocle and the floating layer outrank a
+ * pause, which outranks the layout itself.
+ */
+export function workspaceMode(workspace: Workspace): string {
+  if (workspace.monocle) return "Monocle";
+  if (!workspace.tiling) return "Floating";
+  if (workspace.paused) return "Paused";
+  return workspace.layout;
 }
 
 function safeJson(text: string): unknown {
@@ -201,6 +229,21 @@ export function cycleArgs(direction: "next" | "previous"): string[] {
 /** `komorebic retile` */
 export function retileArgs(): string[] {
   return ["retile"];
+}
+
+/** `komorebic toggle-tiling`, the bar's "Toggle tiling" option. */
+export function toggleTilingArgs(): string[] {
+  return ["toggle-tiling"];
+}
+
+/** `komorebic toggle-monocle`, the bar's "Toggle monocle" option. */
+export function toggleMonocleArgs(): string[] {
+  return ["toggle-monocle"];
+}
+
+/** `komorebic toggle-pause`, the bar's "Toggle pause" option. */
+export function togglePauseArgs(): string[] {
+  return ["toggle-pause"];
 }
 
 /**

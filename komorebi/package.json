@@ -18,7 +18,7 @@
       "name": "layout",
       "title": "Change Layout",
       "subtitle": "Focused workspace",
-      "description": "Apply, flip or cycle a komorebi layout on the focused workspace.",
+      "description": "Apply, flip or cycle a komorebi layout, or toggle tiling, monocle and pause on the focused workspace.",
       "mode": "view",
       "keywords": [
         "komorebi",
@@ -30,6 +30,9 @@
         "grid",
         "scrolling",
         "tile",
+        "float",
+        "monocle",
+        "pause",
         "window manager"
       ]
     },

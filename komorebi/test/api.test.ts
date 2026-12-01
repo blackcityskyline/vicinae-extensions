@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
-import { changeLayout, flipLayout, getFocusedLayout, getState, KomorebicNotFound } from "~/api/komorebi.ts";
+import { changeLayout, flipLayout, getState, KomorebicNotFound } from "~/api/komorebi.ts";
 import { check, run } from "./harness.ts";
 
 // The api module spawns `komorebic` from PATH. A shell shim stands in for it so
@@ -43,7 +43,6 @@ if (process.platform === "win32") {
       `printf '%s\\n' "$@" >> "${argvLog}"`,
       'case "$1" in',
       `  state) cat "${statePath}" ;;`,
-      '  query) printf "VerticalStack" ;;',
       '  flip-layout) printf "komorebi is not running" >&2; exit 3 ;;',
       '  *) printf "ok" ;;',
       "esac",
@@ -71,13 +70,6 @@ if (process.platform === "win32") {
     assert.equal(result.value.monitors[0]?.name, "Dell");
     assert.equal(result.value.monitors[0]?.workspaces[0]?.layout, "Vertical Stack");
     assert.deepEqual(calls(), ["state"]);
-  });
-
-  check("getFocusedLayout reads the query verb and trims it", async () => {
-    const result = await getFocusedLayout();
-    assert.ok(result.ok);
-    assert.equal(result.value, "VerticalStack");
-    assert.deepEqual(calls().slice(-2), ["query", "focused-workspace-layout"]);
   });
 
   check("changeLayout passes the CLI spelling through", async () => {

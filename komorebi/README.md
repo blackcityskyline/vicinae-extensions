@@ -6,7 +6,10 @@ komorebi running and `komorebic.exe` on `PATH`.
 ## Commands
 
 - **Change Layout** — the nine default layouts. Enter applies one to the focused
-  workspace; the current layout is tagged. Also flips, cycles and retiles.
+  workspace; the current layout is tagged. The header says which mode the
+  focused workspace is in — `Monocle`, `Floating`, `Paused` or the layout —
+  matching the bar's own layout widget. Also flips, cycles, retiles, and
+  toggles those three modes.
 - **Workspace Layouts** — every monitor and its workspaces as `komorebic state`
   reports them, with the layout each one is on. Focus one, or set the layout it
   uses.
@@ -31,6 +34,9 @@ change until the rules are cleared (`komorebic clear-workspace-layout-rules`).
 | `ctrl+arrowRight` | next layout |
 | `ctrl+arrowLeft` | previous layout |
 | `ctrl+t` | retile windows |
+| `ctrl+f` | toggle tiling (floating layer) |
+| `ctrl+m` | toggle monocle |
+| `ctrl+p` | toggle pause |
 | `ctrl+l` | set a workspace's layout (submenu) |
 | `ctrl+r` | reread the state |
 
@@ -45,15 +51,25 @@ Checked against komorebi's source and CLI reference on 2026-11-28:
 
 - The `change-layout` values and the layout set come from
   `komorebi-layouts/src/default_layout.rs`; `flip-layout`, `cycle-layout`,
-  `retile`, `query focused-workspace-layout`, `focus-named-workspace`,
-  `focus-monitor-workspace`, `named-workspace-layout` and `workspace-layout` are
-  the verbs named in `docs/cli/`.
+  `retile`, `toggle-tiling`, `toggle-monocle`, `toggle-pause`,
+  `focus-named-workspace`, `focus-monitor-workspace`,
+  `named-workspace-layout` and `workspace-layout` are the verbs named in
+  `docs/cli/`.
+- The three toggles are the non-default options of the bar's layout widget
+  (`komorebi-bar/src/widgets/komorebi_layout.rs`: `Floating` sends
+  `ToggleTiling`, `Monocle` sends `ToggleMonocle`, `Paused` sends
+  `TogglePause`). The bar also has a separate workspace-layer widget
+  (`toggle-workspace-layer`) that this extension does not expose.
 - `cycle-layout` only walks the defaults and leaves a custom layout alone
   (`WindowManager::cycle_layout` in `komorebi/src/window_manager.rs`); the
   custom-layout verbs exist in `komorebic/src/main.rs` but are excluded from
   the generated `docs/cli/` pages.
 - `komorebic state` is parsed for `monitors.elements[].workspaces.elements[]`,
-  each workspace's `name` and `layout` (`{Default: "BSP"}` or `{Custom: …}`).
+  each workspace's `name`, `layout` (`{Default: "BSP"}` or `{Custom: …}`),
+  `tile` and `monocle_container`, and the state's top-level `is_paused`. The
+  header follows `MonitorInfo::resolve_layout` in the bar: monocle, then the
+  floating layer, then a pause, then the layout. `is_paused` is global, so every
+  workspace carries the same value.
   Monitor and workspace indexes are the array positions, which is what
   `workspace-layout <MONITOR> <WORKSPACE>` takes given a zero-indexed ring.
   A workspace with a name is addressed by name instead, so a monitor reorder

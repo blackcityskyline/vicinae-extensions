@@ -6,10 +6,15 @@ import {
   cycleArgs,
   flipArgs,
   focusArgs,
+  focusedWorkspace,
   layoutTitle,
   parseState,
   retileArgs,
   setLayoutArgs,
+  toggleMonocleArgs,
+  togglePauseArgs,
+  toggleTilingArgs,
+  workspaceMode,
 } from "../src/utils/komorebi.ts";
 import type { Workspace } from "../src/utils/komorebi.ts";
 
@@ -90,6 +95,47 @@ check("parseState gives up on output that is not the state JSON", () => {
   assert.equal(parseState('{"monitors": {"elements": []}}')?.monitors.length, 0);
 });
 
+// A one-monitor state whose only workspace is the focused one, so
+// `focusedWorkspace` always answers and `workspaceMode` can be read off it.
+function modeState(workspace: Record<string, unknown>, isPaused = false): string {
+  return JSON.stringify({
+    monitors: {
+      elements: [{ name: "Dell", workspaces: { elements: [workspace], focused: 0 } }],
+      focused: 0,
+    },
+    is_paused: isPaused,
+  });
+}
+
+check("focusedWorkspace finds the workspace its monitor points at", () => {
+  const state = parseState(STATE);
+  assert.ok(state);
+  assert.equal(focusedWorkspace(state)?.name, "Code");
+  assert.equal(focusedWorkspace({ monitors: [] }), null);
+});
+
+check("workspaceMode labels tiling, monocle, pause and the layout itself", () => {
+  const mode = (workspace: Record<string, unknown>, paused = false) => {
+    const state = parseState(modeState(workspace, paused));
+    assert.ok(state);
+    const focused = focusedWorkspace(state);
+    assert.ok(focused);
+    return workspaceMode(focused);
+  };
+
+  assert.equal(mode({ layout: { Default: "Grid" }, tile: true, monocle_container: null }), "Grid");
+  assert.equal(mode({ layout: { Default: "Grid" }, tile: false, monocle_container: null }), "Floating");
+  assert.equal(mode({ layout: { Default: "Grid" }, monocle_container: { windows: [] } }), "Monocle");
+  assert.equal(mode({ layout: { Default: "Grid" }, tile: true, monocle_container: null }, true), "Paused");
+  // The bar's own precedence (`MonitorInfo::resolve_layout`): monocle, then the
+  // floating layer, and pause only when neither of those is set.
+  assert.equal(
+    mode({ layout: { Custom: [] }, tile: false, monocle_container: { windows: [] } }, true),
+    "Monocle",
+  );
+  assert.equal(mode({ layout: { Custom: [] }, tile: false, monocle_container: null }, true), "Floating");
+});
+
 check("layoutTitle reads the query output and state objects alike", () => {
   assert.equal(layoutTitle("BSP"), "BSP");
   assert.equal(layoutTitle("VerticalStack"), "Vertical Stack");
@@ -122,10 +168,31 @@ check("commands match the komorebic CLI", () => {
   assert.deepEqual(flipArgs("horizontal"), ["flip-layout", "horizontal"]);
   assert.deepEqual(cycleArgs("next"), ["cycle-layout", "next"]);
   assert.deepEqual(retileArgs(), ["retile"]);
+  assert.deepEqual(toggleTilingArgs(), ["toggle-tiling"]);
+  assert.deepEqual(toggleMonocleArgs(), ["toggle-monocle"]);
+  assert.deepEqual(togglePauseArgs(), ["toggle-pause"]);
 });
 
-const named: Workspace = { monitorIndex: 0, index: 1, name: "Code", layout: "BSP", focused: false };
-const anonymous: Workspace = { monitorIndex: 1, index: 2, name: null, layout: "BSP", focused: false };
+const named: Workspace = {
+  monitorIndex: 0,
+  index: 1,
+  name: "Code",
+  layout: "BSP",
+  focused: false,
+  tiling: true,
+  monocle: false,
+  paused: false,
+};
+const anonymous: Workspace = {
+  monitorIndex: 1,
+  index: 2,
+  name: null,
+  layout: "BSP",
+  focused: false,
+  tiling: true,
+  monocle: false,
+  paused: false,
+};
 
 check("a named workspace is addressed by name", () => {
   assert.deepEqual(focusArgs(named), ["focus-named-workspace", "Code"]);

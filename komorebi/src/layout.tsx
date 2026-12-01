@@ -1,17 +1,28 @@
 import { Action, ActionPanel, Icon, List } from "@vicinae/api";
 import { useCachedPromise } from "@raycast/utils";
 
-import { changeLayout, cycleLayout, flipLayout, getFocusedLayout, retile } from "~/api/komorebi";
+import {
+  changeLayout,
+  cycleLayout,
+  flipLayout,
+  getState,
+  retile,
+  toggleMonocle,
+  togglePause,
+  toggleTiling,
+} from "~/api/komorebi";
 import { runAndReport } from "~/components/feedback";
-import { LAYOUTS, layoutTitle } from "~/utils/komorebi";
+import { LAYOUTS, focusedWorkspace, workspaceMode } from "~/utils/komorebi";
 
 export default function LayoutCommand() {
-  const { data, isLoading, error, revalidate } = useCachedPromise(getFocusedLayout);
+  const { data, isLoading, error, revalidate } = useCachedPromise(getState);
 
   // komorebic exits non-zero when komorebi is not running; that is a failure of
   // the window manager, not of the extension, so it needs its own empty view.
   const failure = data && !data.ok ? data : null;
-  const focusedLayout = data?.ok ? layoutTitle(data.value) : null;
+  const focused = data?.ok ? focusedWorkspace(data.value) : null;
+  const mode = focused ? workspaceMode(focused) : null;
+  const focusedLayout = focused?.layout ?? null;
 
   if (error || failure) {
     return (
@@ -42,7 +53,11 @@ export default function LayoutCommand() {
       <List.Section
         title="Layouts"
         subtitle={
-          focusedLayout ? `Focused workspace is ${focusedLayout}` : "Applied to the focused workspace"
+          mode
+            ? mode === focusedLayout
+              ? `Focused workspace is ${mode}`
+              : `Focused workspace is ${mode}, ${focusedLayout} layout`
+            : "Applied to the focused workspace"
         }
       >
         {LAYOUTS.map((layout) => (
@@ -109,6 +124,30 @@ export default function LayoutCommand() {
                   shortcut={{ modifiers: ["ctrl"], key: "t" }}
                   onAction={async () => {
                     if (await runAndReport(retile, "Windows retiled")) await revalidate();
+                  }}
+                />
+                <Action
+                  title="Toggle Tiling"
+                  icon={Icon.AppWindowSidebarLeft}
+                  shortcut={{ modifiers: ["ctrl"], key: "f" }}
+                  onAction={async () => {
+                    if (await runAndReport(toggleTiling, "Tiling toggled")) await revalidate();
+                  }}
+                />
+                <Action
+                  title="Toggle Monocle"
+                  icon={Icon.AppWindow}
+                  shortcut={{ modifiers: ["ctrl"], key: "m" }}
+                  onAction={async () => {
+                    if (await runAndReport(toggleMonocle, "Monocle toggled")) await revalidate();
+                  }}
+                />
+                <Action
+                  title="Toggle Pause"
+                  icon={Icon.Pause}
+                  shortcut={{ modifiers: ["ctrl"], key: "p" }}
+                  onAction={async () => {
+                    if (await runAndReport(togglePause, "Pause toggled")) await revalidate();
                   }}
                 />
               </ActionPanel>
