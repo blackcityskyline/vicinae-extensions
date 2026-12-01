@@ -111,7 +111,10 @@ restart.
 | --- | --- |
 | Repository | required; the first source; a folder of bundles, an `http(s)` URL serving `index.json`, or a GitHub repository URL; `~` expands |
 
-`unzip` (Info-ZIP) is needed for archive installs, `git` for Git and GitHub
-sources. GitHub installs use a partial clone, so git 2.19+ is needed there.
+`unzip` (Info-ZIP) is needed for archive installs on Linux, `git` for Git and
+GitHub sources. GitHub installs use a partial clone, so git 2.19+ is needed
+there. Windows has no `unzip`; the bundled `tar` (bsdtar) reads the zip, and
+Vicinae keeps its data under `%LOCALAPPDATA%\vicinae\data`, which is where
+extensions are installed.
 
 The repository format is this extension's own, not an upstream spec.

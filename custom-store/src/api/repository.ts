@@ -25,15 +25,29 @@ import {
 
 const execFileAsync = promisify(execFile);
 
+/**
+ * Vicinae's own data directory: `Omnicast::dataDir` in C++,
+ * `dataDir` in `@vicinae/api`, so `vici build` and the launcher agree on where
+ * an extension lives. Windows keeps it under `%LOCALAPPDATA%`, macOS under the
+ * same `~/.local/share` a Linux XDG default uses.
+ */
+function dataDir(): string {
+  if (process.platform === "win32") {
+    const local = process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local");
+    return join(local, "vicinae", "data");
+  }
+  if (process.platform === "darwin") return join(homedir(), ".local", "share", "vicinae");
+  const dataHome = process.env.XDG_DATA_HOME || join(homedir(), ".local", "share");
+  return join(dataHome, "vicinae");
+}
+
 /** Where Vicinae looks for user-installed extensions (`Omnicast::dataSearchPaths`). */
 export function extensionsDir(): string {
-  const dataHome = process.env.XDG_DATA_HOME || join(homedir(), ".local", "share");
-  return join(dataHome, "vicinae", "extensions");
+  return join(dataDir(), "extensions");
 }
 
 export function supportDir(): string {
-  const dataHome = process.env.XDG_DATA_HOME || join(homedir(), ".local", "share");
-  return join(dataHome, "vicinae", "support");
+  return join(dataDir(), "support");
 }
 
 export async function installedIds(): Promise<Set<string>> {
@@ -284,6 +298,9 @@ function run(command: string, args: string[], cwd: string, timeout: number) {
     cwd,
     timeout,
     maxBuffer: 16 * 1024 * 1024,
+    // npm on Windows is a `.cmd` shim, and Node refuses to spawn one without a
+    // shell; the arguments here are fixed flags, never user input.
+    shell: process.platform === "win32",
     env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
   }).catch((error: unknown) => {
     throw new Error(`${command} ${args.join(" ")} failed: ${failureText(error)}`);
@@ -431,6 +448,13 @@ async function archiveRoot(staging: string): Promise<string> {
   throw new Error("The archive has no package.json at its root.");
 }
 
+/** Windows ships bsdtar, which reads a zip; Info-ZIP is the name elsewhere. */
+function unzipArgs(archive: string, staging: string): [string, string[]] {
+  return process.platform === "win32"
+    ? ["tar", ["-xf", archive, "-C", staging]]
+    : ["unzip", ["-q", "-o", archive, "-d", staging]];
+}
+
 async function installArchive(url: string, id: string): Promise<void> {
   const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
@@ -439,7 +463,8 @@ async function installArchive(url: string, id: string): Promise<void> {
   const staging = await stagingDir(id);
   try {
     await fs.writeFile(archive, Buffer.from(await response.arrayBuffer()));
-    await execFileAsync("unzip", ["-q", "-o", archive, "-d", staging], { timeout: 60_000 });
+    const [command, args] = unzipArgs(archive, staging);
+    await execFileAsync(command, args, { timeout: 60_000 });
     await promote(await archiveRoot(staging), id);
   } finally {
     await fs.rm(archive, { force: true });

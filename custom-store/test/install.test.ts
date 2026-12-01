@@ -3,7 +3,7 @@ import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { installPackage } from "../src/api/repository.ts";
+import { installPackage, extensionsDir, supportDir } from "../src/api/repository.ts";
 import type { PackageEntry } from "../src/utils/repository.ts";
 
 /**
@@ -120,6 +120,20 @@ async function main() {
       },
     );
     await assert.rejects(fs.stat(join(extensions, "broken-build")), /ENOENT/);
+  });
+
+  await check("on Windows the Vicinae data directory is under %LOCALAPPDATA%", async () => {
+    const original = Object.getOwnPropertyDescriptor(process, "platform");
+    const local = join(root, "local");
+    Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+    process.env.LOCALAPPDATA = local;
+    try {
+      assert.equal(extensionsDir(), join(local, "vicinae", "data", "extensions"));
+      assert.equal(supportDir(), join(local, "vicinae", "data", "support"));
+    } finally {
+      if (original) Object.defineProperty(process, "platform", original);
+      delete process.env.LOCALAPPDATA;
+    }
   });
 
   await fs.rm(root, { recursive: true, force: true });
