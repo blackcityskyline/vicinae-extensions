@@ -33,7 +33,13 @@ export function alertScript({ note, sound, stopFlag, musicPidFile, startedAt, re
   const alarm = repeat
     ? `while :; do stopped && break; ${player}; sleep 1; done`
     : player;
-  return `${silence}; ${stopped}; if stopped; then exit 0; fi; notify-send -a Vicinae ${quote("Timer")} ${quote(note)}; ${alarm}`;
+  // The notification carries the same stop as the launcher's button: the action
+  // writes the stop flag, the loop above reads it on its next round. `-u
+  // critical` keeps the alarm's own notification on screen while it rings, so
+  // the choice does not time out before the alarm does.
+  const notify = `notify-send -a Vicinae ${repeat ? "-u critical " : ""}-A ${quote("stop=Stop alarm")} ${quote("Timer")} ${quote(note)}`;
+  const onPress = `{ read -r pressed; [ "$pressed" = stop ] && date +%s%3N > ${quote(stopFlag)}; }`;
+  return `${silence}; ${stopped}; if stopped; then exit 0; fi; ${notify} | ${onPress} & reminder=$!; ${alarm}; wait $reminder || true`;
 }
 
 export function systemdCommand(seconds: number, unitName: string, script: string): string {

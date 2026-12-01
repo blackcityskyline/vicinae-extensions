@@ -82,8 +82,11 @@ played in order by `mpv` (`--loop-file=inf`, its yt-dlp hook). State is
 
 `systemd-run --user --on-active=… --unit=vicinae-timer-…` creates a transient
 timer whose shell stops the music, notifies and plays the bundled alarm, so
-nothing depends on the launcher or on Vicinae staying open. Cancelling stops the
-unit and, when no timer is left, the music.
+nothing depends on the launcher or on Vicinae staying open. The notification
+carries a **Stop alarm** action that writes the same stop as `ctrl+shift+s`, so
+the alarm can be silenced from it; while the sound repeats it is sent as
+critical, which keeps it on screen past the daemon's usual timeout. Cancelling
+stops the unit and, when no timer is left, the music.
 
 ## Not verified
 

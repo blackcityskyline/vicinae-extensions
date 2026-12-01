@@ -194,6 +194,37 @@ check("a stop pressed before the deadline cancels the alarm, an older stop does 
   }
 });
 
+check("the notification's own button stops the repeating alarm", () => {
+  const dir = mkdtempSync(join(tmpdir(), "timer-action-"));
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  const stub = (name: string, body: string) => {
+    const path = join(bin, name);
+    writeFileSync(path, `#!/bin/sh\n${body}\n`);
+    chmodSync(path, 0o755);
+  };
+  // The user presses the action the script asked for.
+  stub("notify-send", "printf stop");
+  const stop = join(dir, "stop");
+  const startedAt = Date.now();
+
+  try {
+    const run = spawnSync("sh", ["-c", alertScript({
+      note: "Tea",
+      sound: "/nonexistent/alarm.wav",
+      stopFlag: stop,
+      musicPidFile: join(dir, "music.pid"),
+      startedAt,
+      repeat: true,
+    })], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf8", timeout: 5000 });
+    // A loop that ignored the button would still be ringing here.
+    assert.equal(run.status, 0);
+    assert.ok(Number(readFileSync(stop, "utf8")) >= startedAt);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 check("systemd is asked for the delay and the script is one quoted argument", () => {
   const command = systemdCommand(90, "vicinae-timer-1", "echo hi");
   assert.match(command, /^systemd-run --user --on-active=90s --timer-property=AccuracySec=1s --unit=vicinae-timer-1 /);
