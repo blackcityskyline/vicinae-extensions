@@ -3,13 +3,19 @@ import assert from "node:assert/strict";
 import {
   allSources,
   expandHome,
+  githubDirUrl,
+  githubRawUrl,
+  githubSource,
+  githubTreeUrl,
   indexUrl,
   isSafeId,
   manifestEntry,
   mergeEntries,
+  packageDirs,
   parseIndex,
   sourceKind,
   sourceKindLabel,
+  treeIcon,
   type PackageEntry,
 } from "../src/utils/repository.ts";
 
@@ -46,20 +52,111 @@ check("a path is a folder, an index URL is an index, a hosted repository is clon
   assert.equal(sourceKind("https://example.com/repo/index.json"), "index");
   assert.equal(sourceKind("HTTP://example.com/repo"), "index");
   assert.equal(sourceKind("https://you.github.io/store/index.json"), "index", "Pages serves the file");
-  assert.equal(sourceKind("https://github.com/you/store"), "git");
+  assert.equal(sourceKind("https://github.com/you/store"), "github", "read over the API, not cloned");
   assert.equal(sourceKind("https://gitlab.com/group/sub/store/"), "git");
   assert.equal(sourceKind("https://codeberg.org/you/store"), "git");
   assert.equal(sourceKind("https://bitbucket.org/you/store"), "git");
   assert.equal(sourceKind("https://git.example.com/you/store.git"), "git");
-  assert.equal(sourceKind("git@github.com:you/store.git"), "git");
+  assert.equal(sourceKind("git@github.com:you/store.git"), "git", "ssh needs a clone");
+  assert.equal(sourceKind("https://github.com/you/store.git"), "git", "a .git URL asks for a clone");
   assert.equal(sourceKind("ssh://git@git.example.com/you/store"), "git");
   assert.equal(sourceKind("file:///srv/store.git"), "git");
+});
+
+check("a GitHub URL names a branch and a directory, or defaults to HEAD at the root", () => {
+  assert.deepEqual(githubSource("https://github.com/you/store"), {
+    owner: "you",
+    repo: "store",
+    ref: "HEAD",
+    path: "",
+  });
+  assert.deepEqual(githubSource("  https://www.github.com/you/store/  "), {
+    owner: "you",
+    repo: "store",
+    ref: "HEAD",
+    path: "",
+  });
+  assert.deepEqual(githubSource("https://github.com/you/store/tree/main"), {
+    owner: "you",
+    repo: "store",
+    ref: "main",
+    path: "",
+  });
+  assert.deepEqual(githubSource("https://github.com/you/store/tree/main/extensions/agenda/"), {
+    owner: "you",
+    repo: "store",
+    ref: "main",
+    path: "extensions/agenda",
+  });
+  assert.equal(githubSource("https://github.com/you/store.git"), undefined);
+  assert.equal(githubSource("https://github.com/you/store/issues"), undefined, "not a tree");
+  assert.equal(githubSource("git@github.com:you/store.git"), undefined);
+  assert.equal(githubSource("https://gitlab.com/you/store"), undefined);
+  assert.equal(githubSource("~/store"), undefined);
+});
+
+check("the API, raw and page URLs of a GitHub source", () => {
+  const github = githubSource("https://github.com/you/store/tree/main/extensions")!;
+  assert.equal(
+    githubTreeUrl(github),
+    "https://api.github.com/repos/you/store/git/trees/main?recursive=1",
+  );
+  assert.equal(
+    githubRawUrl(github, "extensions/agenda/package.json"),
+    "https://raw.githubusercontent.com/you/store/main/extensions/agenda/package.json",
+  );
+  assert.equal(githubDirUrl(github, "extensions/agenda"), "https://github.com/you/store/tree/main/extensions/agenda");
+
+  const root = githubSource("https://github.com/you/store")!;
+  assert.equal(githubDirUrl(root, ""), "https://github.com/you/store/tree/HEAD");
+  assert.deepEqual(githubSource(githubDirUrl(root, "")), root, "origin parses back");
+  assert.deepEqual(githubSource(githubDirUrl(github, "extensions/agenda")), {
+    ...github,
+    path: "extensions/agenda",
+  });
+});
+
+/** Paths measured from vicinaehq/extensions' git tree, cut to the shape that matters. */
+const STORE_TREE = new Set([
+  "package.json",
+  "tsconfig.json",
+  "src/index.ts",
+  "extensions/agenda/package.json",
+  "extensions/agenda/assets/extension_icon.png",
+  "extensions/agenda/src/commands/upcoming-events.tsx",
+  "extensions/agenda/src/lib/deep/package.json",
+  "extensions/ai-token-usage/package.json",
+  "extensions/ai-token-usage/assets/icon.png",
+  "extensions/not-a-package/README.md",
+  "extensions/not-a-package/src/index.ts",
+]);
+
+check("packages are the source directory and its immediate children", () => {
+  assert.deepEqual(packageDirs(STORE_TREE, "extensions"), [
+    "extensions/agenda",
+    "extensions/ai-token-usage",
+  ]);
+  assert.deepEqual(packageDirs(STORE_TREE, ""), [""], "a root package is one package");
+  assert.deepEqual(packageDirs(STORE_TREE, "extensions/agenda"), ["extensions/agenda"]);
+  assert.deepEqual(packageDirs(STORE_TREE, "extensions/nothing-here"), []);
+});
+
+check("an icon is resolved where the manifest and the bundle put it", () => {
+  assert.equal(
+    treeIcon("extension_icon.png", "extensions/agenda", STORE_TREE),
+    "extensions/agenda/assets/extension_icon.png",
+  );
+  assert.equal(treeIcon("icon.png", "extensions/ai-token-usage", STORE_TREE), "extensions/ai-token-usage/assets/icon.png");
+  assert.equal(treeIcon("missing.png", "extensions/ai-token-usage", STORE_TREE), undefined);
+  assert.equal(treeIcon(undefined, "extensions/agenda", STORE_TREE), undefined);
+  assert.equal(treeIcon(7, "extensions/agenda", STORE_TREE), undefined);
 });
 
 check("the source kind is what the sources page says it is", () => {
   assert.equal(sourceKindLabel("~/extensions-repo"), "Local folder");
   assert.equal(sourceKindLabel("https://example.com/repo/index.json"), "Index URL");
-  assert.equal(sourceKindLabel("https://github.com/you/store"), "Git repository");
+  assert.equal(sourceKindLabel("https://github.com/you/store"), "GitHub repository");
+  assert.equal(sourceKindLabel("https://gitlab.com/you/store"), "Git repository");
 });
 
 check("the preference comes first, then the added sources, without duplicates", () => {

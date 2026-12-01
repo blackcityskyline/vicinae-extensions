@@ -1,7 +1,10 @@
-export type SourceTag = "local" | "remote";
+export type SourceTag = "local" | "remote" | "github";
 
-/** How a source is read: scanned as a directory, fetched as an index, or cloned. */
-export type SourceKind = "local" | "index" | "git";
+/**
+ * How a source is read: scanned as a directory, fetched as an index, cloned, or
+ * asked about over GitHub's API without a checkout.
+ */
+export type SourceKind = "local" | "index" | "git" | "github";
 
 /** One source that could not be read; the others still load. */
 export type SourceFailure = {
@@ -36,7 +39,7 @@ export type PackageEntry = {
   readme?: string;
   sourceUrl?: string;
   source: SourceTag;
-  /** local bundle directory or remote archive URL */
+  /** local bundle directory, a GitHub directory URL, or a remote archive URL */
   origin: string;
   /** the source this row was read from, as the user wrote it */
   repository?: string;
@@ -67,9 +70,88 @@ function isGitSource(source: string): boolean {
   );
 }
 
+/**
+ * A GitHub repository is read over the API instead of cloned, so browsing a
+ * store does not copy it to disk. The URL may name a branch and a directory:
+ * `github.com/you/store/tree/main/extensions`.
+ */
+export type GithubSource = {
+  owner: string;
+  repo: string;
+  /** the branch or tag in the URL; `HEAD` when it names none */
+  ref: string;
+  /** the directory inside the repository, without a leading or trailing slash */
+  path: string;
+};
+
+export function githubSource(source: string): GithubSource | undefined {
+  let url: URL;
+  try {
+    url = new URL(source.trim());
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+  if (!/^(?:www\.)?github\.com$/i.test(url.hostname)) return undefined;
+
+  const [owner, repo, view, ref, ...rest] = url.pathname.split("/").filter(Boolean);
+  if (!owner || !repo) return undefined;
+  if (!/^[A-Za-z0-9._-]+$/.test(owner) || !/^[A-Za-z0-9._-]+$/.test(repo)) return undefined;
+  // `you/store.git` is a clone URL, not a page of the repository.
+  if (repo.endsWith(".git")) return undefined;
+  if (view !== undefined && (view !== "tree" || !ref)) return undefined;
+
+  return { owner, repo, ref: ref ?? "HEAD", path: rest.join("/") };
+}
+
+/** The whole tree in one API call; its manifests are then fetched one by one. */
+export function githubTreeUrl(github: GithubSource): string {
+  return `https://api.github.com/repos/${github.owner}/${github.repo}/git/trees/${github.ref}?recursive=1`;
+}
+
+export function githubRawUrl(github: GithubSource, path: string): string {
+  return `https://raw.githubusercontent.com/${github.owner}/${github.repo}/${github.ref}/${path}`;
+}
+
+/** What an entry's `origin` is for a GitHub source: the page of its directory. */
+export function githubDirUrl(github: GithubSource, dir: string): string {
+  const suffix = dir ? `/${dir}` : "";
+  return `https://github.com/${github.owner}/${github.repo}/tree/${github.ref}${suffix}`;
+}
+
+/**
+ * A package is a `package.json` in the source directory itself or one level
+ * below it, the rule a local folder follows. Paths are repository-relative.
+ */
+export function packageDirs(blobs: Set<string>, base: string): string[] {
+  const dirs: string[] = [];
+  if (blobs.has(base ? `${base}/package.json` : "package.json")) dirs.push(base);
+
+  const prefix = base ? `${base}/` : "";
+  const suffix = "/package.json";
+  for (const path of blobs) {
+    if (!path.startsWith(prefix) || !path.endsWith(suffix)) continue;
+    const dir = path.slice(prefix.length, -suffix.length);
+    if (dir.length === 0 || dir.includes("/")) continue;
+    dirs.push(`${prefix}${dir}`);
+  }
+  return dirs.sort();
+}
+
+/** The manifest names `icon.png`, the bundle keeps it under `assets/`. */
+export function treeIcon(icon: unknown, dir: string, blobs: Set<string>): string | undefined {
+  if (typeof icon !== "string" || icon.length === 0) return undefined;
+  const prefix = dir ? `${dir}/` : "";
+  for (const candidate of [`${prefix}assets/${icon}`, `${prefix}${icon}`]) {
+    if (blobs.has(candidate)) return candidate;
+  }
+  return undefined;
+}
+
 export function sourceKind(source: string): SourceKind {
   const trimmed = source.trim();
   if (!HTTP.test(trimmed) && !GIT_URL.test(trimmed)) return "local";
+  if (githubSource(trimmed)) return "github";
   return isGitSource(trimmed) ? "git" : "index";
 }
 
@@ -77,6 +159,7 @@ const KIND_LABELS: Record<SourceKind, string> = {
   local: "Local folder",
   index: "Index URL",
   git: "Git repository",
+  github: "GitHub repository",
 };
 
 export function sourceKindLabel(source: string): string {

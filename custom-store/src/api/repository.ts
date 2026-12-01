@@ -6,9 +6,15 @@ import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import {
   expandHome,
+  githubDirUrl,
+  githubRawUrl,
+  githubSource,
+  githubTreeUrl,
   indexUrl,
   mergeEntries,
+  packageDirs,
   sourceKind,
+  treeIcon,
   isSafeId,
   manifestEntry,
   parseIndex,
@@ -107,6 +113,108 @@ async function loadIndexRepository(
     repository: source,
     installed: installed.has(entry.id),
   }));
+}
+
+/** Runs at most `limit` calls at once; the order of the results is the input's. */
+async function mapLimit<T, R>(
+  items: T[],
+  limit: number,
+  run: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await run(items[index] as T);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+const GITHUB_HEADERS = {
+  Accept: "application/vnd.github+json",
+  "User-Agent": "vicinae-custom-store",
+};
+
+function githubReadError(response: Response, url: string): Error {
+  if (response.status === 403 || response.status === 429) {
+    return new Error(
+      `${url} answered ${response.status}: GitHub allows 60 anonymous API calls an hour, retry later`,
+    );
+  }
+  if (response.status === 404) {
+    return new Error(
+      `${url} answered 404: the repository, branch or directory is missing, or it is private`,
+    );
+  }
+  return new Error(`${url} answered ${response.status}`);
+}
+
+/**
+ * One anonymous API call reads the whole tree; nothing is checked out. Each
+ * manifest and icon then comes from raw.githubusercontent.com, which is not
+ * part of the API quota. Eight at a time keeps a store of a hundred packages
+ * off the CDN's back.
+ */
+async function loadGithubRepository(
+  source: string,
+  installed: Set<string>,
+): Promise<PackageEntry[]> {
+  const github = githubSource(source);
+  if (!github) throw new Error(`${source} is not a GitHub repository URL`);
+
+  const treeUrl = githubTreeUrl(github);
+  const response = await fetch(treeUrl, {
+    headers: GITHUB_HEADERS,
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) throw githubReadError(response, treeUrl);
+
+  const tree = (await response.json()) as {
+    tree?: { path?: unknown; type?: unknown }[];
+    truncated?: unknown;
+  };
+  if (!Array.isArray(tree.tree)) throw new Error(`${treeUrl} has no tree array`);
+  if (tree.truncated === true) {
+    console.warn("custom-store: GitHub truncated the tree, some packages may be missing");
+  }
+
+  const blobs = new Set(
+    tree.tree
+      .filter((item) => item.type === "blob" && typeof item.path === "string")
+      .map((item) => item.path as string),
+  );
+
+  const dirs = packageDirs(blobs, github.path);
+  const entries = await mapLimit(dirs, 8, async (dir): Promise<PackageEntry | undefined> => {
+    const url = githubRawUrl(github, dir ? `${dir}/package.json` : "package.json");
+    try {
+      const manifestResponse = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+      if (!manifestResponse.ok) throw new Error(`${url} answered ${manifestResponse.status}`);
+      const manifest = JSON.parse(await manifestResponse.text());
+      const icon = treeIcon((manifest as { icon?: unknown } | null)?.icon, dir, blobs);
+      const entry = manifestEntry(
+        manifest,
+        { dir, icon: icon ? githubRawUrl(github, icon) : undefined },
+        false,
+      );
+      if (!entry) return undefined;
+      return {
+        ...entry,
+        source: "github" as const,
+        origin: githubDirUrl(github, dir),
+        repository: source,
+        installed: installed.has(entry.id),
+      };
+    } catch (error) {
+      console.warn(`custom-store: ${dir || "the repository root"} is not a package:`, error);
+      return undefined;
+    }
+  });
+
+  return entries.filter((entry): entry is PackageEntry => entry !== undefined);
 }
 
 async function readManifest(dir: string): Promise<Record<string, unknown> | undefined> {
@@ -247,6 +355,10 @@ async function readSource(
     return { entries: await loadIndexRepository(source, installed) };
   }
 
+  if (kind === "github") {
+    return { entries: await loadGithubRepository(source, installed) };
+  }
+
   if (kind === "git") {
     const { dir, failure } = await checkout(source, refresh);
     const entries = await loadLocalRepository(dir, installed);
@@ -344,15 +456,16 @@ async function installArchive(url: string, id: string): Promise<void> {
  */
 async function buildProject(
   entry: PackageEntry,
+  dir: string,
   report?: (message: string) => void,
 ): Promise<void> {
-  if (!(await exists(join(entry.origin, "node_modules")))) {
+  if (!(await exists(join(dir, "node_modules")))) {
     report?.(`Installing dependencies of ${entry.title}`);
-    await run("npm", ["install", "--no-audit", "--no-fund"], entry.origin, BUILD_TIMEOUT);
+    await run("npm", ["install", "--no-audit", "--no-fund"], dir, BUILD_TIMEOUT);
   }
 
   report?.(`Building ${entry.title}`);
-  await run("npm", ["run", "build"], entry.origin, BUILD_TIMEOUT);
+  await run("npm", ["run", "build"], dir, BUILD_TIMEOUT);
 
   const target = join(extensionsDir(), entry.id);
   if (!(await isBundle(target))) {
@@ -360,6 +473,48 @@ async function buildProject(
       `The build script of ${entry.title} ran but did not create ${target}. A Vicinae extension builds with \`vici build\`.`,
     );
   }
+}
+
+async function installFrom(
+  entry: PackageEntry,
+  dir: string,
+  report?: (message: string) => void,
+): Promise<void> {
+  if (!(await isBuiltBundle(dir))) return buildProject(entry, dir, report);
+
+  const staging = await stagingDir(entry.id);
+  // A bundle cloned from a repository still carries its `.git` directory.
+  await fs.cp(dir, staging, {
+    recursive: true,
+    filter: (path) => basename(path) !== ".git",
+  });
+  await promote(staging, entry.id);
+}
+
+/**
+ * A GitHub install fetches one directory, not the store: a blobless, shallow
+ * clone lands in a temporary directory, only the requested path is checked out,
+ * and the whole clone is deleted once the extension is in place.
+ */
+async function githubCheckout(origin: string): Promise<{ root: string; dir: string }> {
+  const github = githubSource(origin);
+  if (!github) throw new Error(`"${origin}" is not a GitHub directory URL`);
+
+  const root = await fs.mkdtemp(join(tmpdir(), "custom-store-github-"));
+  const args = ["clone", "--depth", "1", "--filter=blob:none", "--quiet"];
+  if (github.ref !== "HEAD") args.push("--branch", github.ref);
+  if (github.path) args.push("--sparse");
+  args.push(`https://github.com/${github.owner}/${github.repo}`, root);
+
+  try {
+    await git(args, 180_000);
+    if (github.path) await git(["-C", root, "sparse-checkout", "set", github.path], 120_000);
+  } catch (error) {
+    await fs.rm(root, { recursive: true, force: true });
+    throw new Error(`git clone failed: ${failureText(error)}`);
+  }
+
+  return { root, dir: github.path ? join(root, github.path) : root };
 }
 
 export async function installPackage(
@@ -370,15 +525,17 @@ export async function installPackage(
 
   if (entry.source === "remote") return installArchive(entry.origin, entry.id);
 
-  if (!(await isBuiltBundle(entry.origin))) return buildProject(entry, report);
+  if (entry.source === "github") {
+    const { root, dir } = await githubCheckout(entry.origin);
+    try {
+      await installFrom(entry, dir, report);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+    return;
+  }
 
-  const staging = await stagingDir(entry.id);
-  // A bundle cloned from a repository still carries its `.git` directory.
-  await fs.cp(entry.origin, staging, {
-    recursive: true,
-    filter: (path) => basename(path) !== ".git",
-  });
-  await promote(staging, entry.id);
+  await installFrom(entry, entry.origin, report);
 }
 
 /** What `ExtensionRegistry::uninstall` removes, minus its private storage. */

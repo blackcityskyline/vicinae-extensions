@@ -10,21 +10,37 @@ at the same time, the rows merged.
 | --- | --- | --- |
 | Local folder | `~/dev/extensions` | every child directory that is a built bundle |
 | Index URL | `https://example.com/store` | `index.json` at that URL, or below it |
-| Git repository | `https://github.com/you/store` | shallow clone, then as a local folder |
+| GitHub repository | `https://github.com/you/store` | the API tree, then one `package.json` per package |
+| Git repository | `https://gitlab.com/you/store` | shallow clone, then as a local folder |
 
 The `Repository` preference is the first source and cannot be removed; changing
 it edits the extension's settings. Others are added: `Manage Sources`
 (`ctrl+shift+s`) → `Add Source`, kept in Vicinae's local storage — the
 `Preference` tag on that page.
 
-A Git source is cloned once into `~/.cache/custom-store/<hash>`
+A GitHub source is a bridge, not a copy of the store: one anonymous API call
+reads the whole tree, then each package's `package.json` (and its icon) is read
+from `raw.githubusercontent.com`, which is not part of the API quota. Browsing
+touches no disk. Install fetches only the one package — a blobless, shallow
+clone in a temporary directory, the requested path checked out, the clone
+deleted once the bundle is in place. A `/tree/<ref>/<path>` URL narrows the
+source to that directory, so one extension's page works as a source. GitHub's
+anonymous API allows 60 calls an hour; a rate-limited read says so and recovers
+after the hour. Private repositories are not supported — there is no token to
+send.
+
+Every other Git host is still cloned once into `~/.cache/custom-store/<hash>`
 (`XDG_CACHE_HOME` honoured) and read from the cache afterwards, so opening the
 store makes no network call; `Refresh` fetches the branch again and resets the
 cached copy to it, so a lockfile rewritten by an install or an upstream rebase
-does not leave the store stuck on an old listing. GitHub, GitLab, Codeberg,
-Bitbucket, `ssh://`/`git@`/`file://` or `.git` count as Git; every other
-`http(s)` URL is an index. A private repository fails instead of waiting for
-credentials — the launcher has no terminal to type them.
+does not leave the store stuck on an old listing. GitLab, Codeberg, Bitbucket,
+`ssh://`/`git@`/`file://` or `.git` count as such; every other `http(s)` URL is
+an index. A private repository fails instead of waiting for credentials — the
+launcher has no terminal to type them.
+
+Earlier versions cloned GitHub sources too; those clones still sit in
+`~/.cache/custom-store` and are no longer read — delete them to reclaim the
+space.
 
 Two sources listing the same `name`: the earlier provides the row — the
 preference first, then the added sources in order. A source that cannot be read
@@ -33,10 +49,11 @@ Removing a source leaves its clone; delete it to reclaim the space.
 
 ## Repository format
 
-One package per immediate child of a local folder or Git repo: a
-`package.json` and whatever the package needs. A child without a readable
-`package.json` is skipped with a warning. Both built bundles and source trees
-are listed; Install builds the latter.
+One package per immediate child of a local folder, a Git clone or a GitHub
+directory, or in the source directory itself: a `package.json` and whatever the
+package needs. A child without a readable `package.json` is skipped with a
+warning. Both built bundles and source trees are listed; Install builds the
+latter.
 
 A remote index is `index.json`; relative `archive` and `icon` paths resolve
 against it:
@@ -92,8 +109,9 @@ restart.
 
 | Name | Notes |
 | --- | --- |
-| Repository | required; the first source; a folder of bundles or an `http(s)` URL serving `index.json`; `~` expands |
+| Repository | required; the first source; a folder of bundles, an `http(s)` URL serving `index.json`, or a GitHub repository URL; `~` expands |
 
-`unzip` (Info-ZIP) is needed for archive installs, `git` for Git sources.
+`unzip` (Info-ZIP) is needed for archive installs, `git` for Git and GitHub
+sources. GitHub installs use a partial clone, so git 2.19+ is needed there.
 
 The repository format is this extension's own, not an upstream spec.

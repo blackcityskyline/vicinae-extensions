@@ -57,7 +57,11 @@ async function storedSources(): Promise<string[]> {
 
 function sourceIcon(source: string): Icon {
   const kind = sourceKind(source);
-  return kind === "git" ? Icon.Git : kind === "index" ? Icon.Network : Icon.Folder;
+  return kind === "git" || kind === "github"
+    ? Icon.Git
+    : kind === "index"
+      ? Icon.Network
+      : Icon.Folder;
 }
 
 export default function CustomStore() {
@@ -405,7 +409,7 @@ function AddSource(props: { onAdd: (source: string) => void }) {
         title="Source"
         placeholder="~/extensions, https://example.com/index.json, https://github.com/you/store"
       />
-      <Form.Description text="A folder of built bundles, an index.json URL, or a Git repository from any host whose root holds built bundles. A folder needs ~ or an absolute path; a Git repository is cloned once and pulled only on Refresh." />
+      <Form.Description text="A folder of built bundles, an index.json URL, or a repository URL. A GitHub repository is read over its API and only an installed extension is downloaded; other Git hosts are cloned once and pulled only on Refresh. A folder needs ~ or an absolute path." />
     </Form>
   );
 }

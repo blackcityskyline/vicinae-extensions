@@ -27,7 +27,7 @@
     {
       "name": "repository",
       "title": "Repository",
-      "description": "A source of built extension bundles: a directory, or an http(s) URL serving index.json. More sources are added inside the store; this one is always read first. A leading ~ expands to your home directory.",
+      "description": "A source of built extension bundles: a directory, an http(s) URL serving index.json, or a GitHub repository read over its API. More sources are added inside the store; this one is always read first. A leading ~ expands to your home directory.",
       "type": "textfield",
       "required": true
     }
