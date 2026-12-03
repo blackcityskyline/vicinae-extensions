@@ -414,7 +414,7 @@ function AddSource(props: { onAdd: (source: string) => void }) {
   );
 }
 
-/** The detail page of the built-in store: icon, title, description, commands, sidebar. */
+/** The detail page of the built-in store: title, description, commands, sidebar. */
 function ExtensionDetail(props: { entry: PackageEntry; onChanged: () => void }) {
   const { entry, onChanged } = props;
   const [installed, setInstalled] = useState(entry.installed);
@@ -483,7 +483,10 @@ function ExtensionDetail(props: { entry: PackageEntry; onChanged: () => void }) 
 }
 
 function markdown(entry: PackageEntry): string {
-  const lines = [entry.icon ? `![](${entry.icon})` : "", `# ${entry.title}`, entry.description];
+  // No cover: a markdown image fills the top of the pane and pushes the
+  // description out of view. The row already carries the icon.
+  const lines = [`# ${entry.title}`];
+  if (entry.description) lines.push("## Description", entry.description);
 
   if (entry.commands.length > 0) {
     lines.push("## Commands");
