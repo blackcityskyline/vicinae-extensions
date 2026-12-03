@@ -1,6 +1,6 @@
 import { getPreferenceValues } from "@vicinae/api";
 
-import { currentProfile, findBrowser, installedTitles, userDataDir, type BrowserDef } from "~/api/browser.ts";
+import { currentProfile, findBrowser, installedTitles, supportedTitles, userDataDir, type BrowserDef } from "~/api/browser.ts";
 import { openAppWindow, parseSize, type WindowSize } from "~/api/launch.ts";
 
 export interface BrowserContext {
@@ -27,7 +27,7 @@ export function resolveContext(): ContextResult {
     const installed = installedTitles();
     if (installed.length === 0) {
       return {
-        error: "No Chromium-family browser found. Install Helium, Chromium, Thorium, Brave or Chrome.",
+        error: `No Chromium-family browser found. Install ${supportedTitles().join(", ")}.`,
       };
     }
     return {

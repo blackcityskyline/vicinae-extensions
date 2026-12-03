@@ -2,6 +2,7 @@ import { accessSync, constants, existsSync, readFileSync, readdirSync, statSync 
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 
+import { configRoot, windowsChromeDirs } from "~/utils/platform-paths.ts";
 import { pickProfile, type ProfileEntry } from "~/utils/profile.ts";
 
 export interface BrowserDef {
@@ -11,7 +12,15 @@ export interface BrowserDef {
   binaries: string[];
   /** History directory inside the config root. */
   configDir: string;
+  /** Windows install, which lives outside `PATH`; absent means the browser is not supported there. */
+  windows?: {
+    binaries: string[];
+    configDir: string;
+    dirs: () => string[];
+  };
 }
+
+const WINDOWS = process.platform === "win32";
 
 /** The Chromium family usable from `--app`. Kept in the same order as `webapp-maker`. */
 export const BROWSERS: BrowserDef[] = [
@@ -34,13 +43,29 @@ export const BROWSERS: BrowserDef[] = [
     title: "Chrome",
     binaries: ["google-chrome", "google-chrome-stable", "chrome"],
     configDir: "google-chrome",
+    windows: {
+      binaries: ["chrome.exe"],
+      configDir: join("Google", "Chrome", "User Data"),
+      dirs: () => windowsChromeDirs(process.env, homedir()),
+    },
   },
 ];
 
-const configRoot = (): string => process.env["XDG_CONFIG_HOME"] || join(homedir(), ".config");
+interface Target {
+  binaries: readonly string[];
+  configDir: string;
+  dirs: readonly string[];
+}
+
+/** The paths one browser uses on this platform, or undefined where it is not supported. */
+function targetOf(def: BrowserDef): Target | undefined {
+  if (!WINDOWS) return { binaries: def.binaries, configDir: def.configDir, dirs: [] };
+  if (!def.windows) return undefined;
+  return { binaries: def.windows.binaries, configDir: def.windows.configDir, dirs: def.windows.dirs() };
+}
 
 export function userDataDir(def: BrowserDef): string {
-  return join(configRoot(), def.configDir);
+  return join(configRoot(process.platform, process.env, homedir()), targetOf(def)?.configDir ?? def.configDir);
 }
 
 function isExecutable(path: string): boolean {
@@ -52,9 +77,13 @@ function isExecutable(path: string): boolean {
   }
 }
 
-/** Absolute path of an executable found on `PATH` or in `~/.local/bin`. */
-function findExecutable(names: readonly string[]): string | undefined {
-  const dirs = [...(process.env["PATH"] ?? "").split(delimiter), join(homedir(), ".local", "bin")];
+/** Absolute path of an executable found on `PATH`, in `~/.local/bin`, or in an install directory. */
+function findExecutable(names: readonly string[], extraDirs: readonly string[] = []): string | undefined {
+  const dirs = [
+    ...(process.env["PATH"] ?? "").split(delimiter),
+    ...(WINDOWS ? [] : [join(homedir(), ".local", "bin")]),
+    ...extraDirs,
+  ];
   for (const name of names) {
     for (const dir of dirs) {
       const path = join(dir, name);
@@ -62,6 +91,11 @@ function findExecutable(names: readonly string[]): string | undefined {
     }
   }
   return undefined;
+}
+
+/** The browsers that exist on this platform, in preference order. */
+function supported(): BrowserDef[] {
+  return BROWSERS.filter((def) => targetOf(def) !== undefined);
 }
 
 export interface Browser {
@@ -74,9 +108,12 @@ export interface Browser {
  * also the one whose history is read, so suggestions and windows always agree.
  */
 export function findBrowser(preference: string): Browser | undefined {
-  const wanted = preference === "" || preference === "auto" ? BROWSERS : BROWSERS.filter((def) => def.id === preference);
+  const wanted =
+    preference === "" || preference === "auto" ? supported() : supported().filter((def) => def.id === preference);
   for (const def of wanted) {
-    const bin = findExecutable(def.binaries);
+    const target = targetOf(def);
+    if (!target) continue;
+    const bin = findExecutable(target.binaries, target.dirs);
     if (bin) return { def, bin };
   }
   return undefined;
@@ -84,7 +121,17 @@ export function findBrowser(preference: string): Browser | undefined {
 
 /** Titles of the Chromium-family browsers that are installed, for an actionable error. */
 export function installedTitles(): string[] {
-  return BROWSERS.filter((def) => findExecutable(def.binaries)).map((def) => def.title);
+  return supported()
+    .filter((def) => {
+      const target = targetOf(def);
+      return target !== undefined && findExecutable(target.binaries, target.dirs) !== undefined;
+    })
+    .map((def) => def.title);
+}
+
+/** Names a user can install, for the same error. */
+export function supportedTitles(): string[] {
+  return supported().map((def) => def.title);
 }
 
 export function profiles(dir: string): ProfileEntry[] {

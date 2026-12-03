@@ -7,8 +7,12 @@ Ported from the Raycast extension by [tompenguin](https://github.com/tompenguin)
 
 ## Requirements
 
-- A Chromium-family browser on `PATH` (Helium, Chromium, Thorium, Brave or
+- Linux: a Chromium-family browser on `PATH` (Helium, Chromium, Thorium, Brave or
   Chrome); `--app` makes the window chromeless.
+- Windows: Google Chrome, installed for the machine under `%PROGRAMFILES%` or for
+  the user under `%LOCALAPPDATA%`. History is read from
+  `%LOCALAPPDATA%\Google\Chrome\User Data`. The other browsers are not located
+  there, so the list offers Chrome only.
 - `sqlite3` for history suggestions; without it windows still open and the list
   says what is missing.
 
@@ -53,5 +57,7 @@ needs unverifiable keystrokes or a browser restart with a debugging port.
 ## Not verified
 
 Only Helium and Brave were launched; Chromium/Thorium/Chrome paths are
-conventional. Window size and placement are the browser's and the compositor's.
-Multi-profile selection beyond `Default` is covered by unit checks.
+conventional. Windows discovery and the `User Data` path are covered by a check
+that simulates the platform and a fake `chrome.exe`, but Chrome itself was never
+launched on Windows. Window size and placement are the browser's and the
+compositor's. Multi-profile selection beyond `Default` is covered by unit checks.
