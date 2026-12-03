@@ -1,0 +1,64 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "little-zen",
+  "title": "Little Zen",
+  "description": "Open a URL or a search in Zen's Little Zen window, with suggestions from your browser history.",
+  "categories": [
+    "Web"
+  ],
+  "license": "MIT",
+  "platforms": [
+    "Linux"
+  ],
+  "author": "black",
+  "contributors": [
+    "tompenguin"
+  ],
+  "pastContributors": [],
+  "icon": "extension_icon.png",
+  "commands": [
+    {
+      "name": "open-little-zen",
+      "title": "Open Little Zen",
+      "description": "Type a URL or search, then open it in a Little Zen window.",
+      "mode": "view"
+    },
+    {
+      "name": "open-url",
+      "title": "Open URL in Little Zen",
+      "description": "Open the given URL or search in a Little Zen window, without showing suggestions.",
+      "mode": "no-view",
+      "arguments": [
+        {
+          "name": "url",
+          "placeholder": "URL or search",
+          "type": "text",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "manage-hidden",
+      "title": "Manage Hidden Suggestions",
+      "description": "Review and unhide the history suggestions hidden from Little Zen.",
+      "mode": "view"
+    }
+  ],
+  "preferences": [],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint",
+    "check": "tsc --noEmit -p tsconfig.json --noUnusedLocals",
+    "test": "tsx test/url.test.ts && tsx test/profile.test.ts && tsx test/favicon.test.ts && tsx test/history.test.ts"
+  },
+  "dependencies": {
+    "@vicinae/api": "^0.29.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.1",
+    "@types/react": "^19.2.18",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.2"
+  }
+}
