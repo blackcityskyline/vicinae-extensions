@@ -17,3 +17,7 @@ translated before the query; chapter numbering stays the site's.
 Needs the network, nothing else. Deployed from
 [josmithua/bible](https://github.com/raycast/extensions/tree/main/extensions/bible)
 with the parser replaced.
+
+## Not verified
+
+Windows: not exercised. The extension only calls BibleGateway.

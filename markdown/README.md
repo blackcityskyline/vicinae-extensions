@@ -18,3 +18,7 @@ except to Jina.
 
 Merged from `ning_cao_cabeza/markdown-to-rich-text` and
 `treyg/webpage-to-markdown`; the first was rewritten.
+
+## Not verified
+
+Windows: not exercised. Jina requests and Vicinae's clipboard only.

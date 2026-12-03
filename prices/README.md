@@ -54,3 +54,7 @@ and offers **Try Again**.
 
 CoinGecko's free tier is limited per address; a mistyped coin id is not an error,
 it simply has no quote.
+
+## Not verified
+
+Windows: needs `curl`, which ships with Windows 10 1803 and later; not exercised.

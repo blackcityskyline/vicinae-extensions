@@ -66,3 +66,7 @@ The menu-bar command, its `completed` preference, the two AI tools and the
 confetti action.
 
 `npm run build` installs to `~/.local/share/vicinae/extensions/todo-list`.
+
+## Not verified
+
+Windows: not exercised. Todo files live under `~/Documents/Todo` via `homedir()`.

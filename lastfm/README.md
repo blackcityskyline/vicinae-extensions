@@ -21,3 +21,7 @@ without a default makes Vicinae refuse to start the command and log nothing.
 
 Deployed from `raycast/extensions/extensions/lastfm`; the `menubar` command is
 cut.
+
+## Not verified
+
+Windows: not exercised. Last.fm requests and `open()` only.

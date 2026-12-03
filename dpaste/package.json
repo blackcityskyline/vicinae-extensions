@@ -9,7 +9,8 @@
   ],
   "license": "MIT",
   "platforms": [
-    "Linux"
+    "Linux",
+    "Windows"
   ],
   "author": "black",
   "contributors": [],

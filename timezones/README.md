@@ -144,3 +144,7 @@ after copying, how to read `3/9`, and the OpenStreetMap lookup on Manage.
 Code MIT © Alex Bartok; data under GeoNames (CC BY 4.0), UN/LOCODE, OSM (ODbL),
 OurAirports, `@vvo/tzdb`, Unicode CLDR, `city-timezones` and SunCalc, with notices
 in `assets/NOTICE.md`. One Nominatim request fills the OpenStreetMap rows.
+
+## Not verified
+
+Windows: not exercised. Storage is Vicinae `LocalStorage` unless a locations file is set; that path must be absolute or start with `~/`.

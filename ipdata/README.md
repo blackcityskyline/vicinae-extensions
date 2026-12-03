@@ -50,3 +50,7 @@ sent. Hostnames go through the system resolver. Map tiles come from ipdata.co.
 
 Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Flags are
 [Twemoji](https://github.com/twitter/twemoji) (CC-BY 4.0).
+
+## Not verified
+
+Windows: not exercised. Requests and the system resolver are the only OS contact.

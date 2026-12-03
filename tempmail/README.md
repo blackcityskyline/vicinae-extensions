@@ -62,3 +62,5 @@ background subtitle, the browser handoff and the rendered lists were not seen.
 
 Ported from [Joshlucpoll/tempmail](https://github.com/raycast/extensions/tree/main/extensions/tempmail)
 and [AhmadRun/temp-mail](https://github.com/AhmadRun/temp-mail), both MIT.
+
+Windows: not exercised. mail.tm requests, `open()` and Vicinae storage only.

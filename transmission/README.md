@@ -4,6 +4,9 @@ Drive a running Transmission daemon: torrents with progress and speeds, start an
 stop, add a magnet or a `.torrent`, set per-torrent limits, and open the daemon's
 web interface.
 
+Linux and Windows. Everything goes over the daemon's HTTP RPC, so the daemon may
+run on either platform.
+
 | Command | Does |
 | --- | --- |
 | List Torrents | every torrent, polled every three seconds, with a detail pane |
@@ -55,3 +58,8 @@ configured host and nothing else; the clipboard is read only to prefill Add.
 
 Written from scratch; upstream's version pulled 14 runtime dependencies for string
 formatting and one poll.
+
+## Not verified
+
+The RPC was measured against `transmission-daemon 4.1.4` on Linux. A daemon on
+Windows was not exercised; nothing in the extension branches on the platform.

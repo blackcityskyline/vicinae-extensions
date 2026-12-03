@@ -20,3 +20,7 @@ No list command: anonymous pastes cannot be listed, so upstream's second
 signing up.
 
 Written from scratch.
+
+## Not verified
+
+Windows: not exercised. The extension only talks to dpaste over TLS.

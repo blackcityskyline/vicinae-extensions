@@ -43,3 +43,7 @@ starts with an anti-hijacking line, which `parseMetadata` removes before
 
 One GET to `fonts.google.com`, once per day. Downloads go to
 `fonts.gstatic.com`. Copy actions never send anything.
+
+## Not verified
+
+Windows: not exercised. Downloads go to the home directory's `Downloads`.

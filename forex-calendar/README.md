@@ -112,3 +112,7 @@ times checked against the page's own labels. Only December 2026 was read.
 - The filter forms, the saved filter across launches and the cache fallback
   after a failed fetch were never exercised in Vicinae. The first version of the
   command was launched and looked at by its owner; this one has not been.
+
+## Not verified
+
+Windows: needs `curl`, which ships with Windows 10 1803 and later; not exercised.

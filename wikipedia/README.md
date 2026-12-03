@@ -4,6 +4,8 @@ Search Wikipedia, read an article without leaving the launcher, and follow the
 links inside it. Port of the Raycast extension by
 [vimtor](https://www.raycast.com/vimtor/wikipedia), same commands and same reader.
 
+Linux and Windows; nothing but HTTPS requests to Wikipedia.
+
 ## Commands
 
 | Command | Mode | Does |
@@ -139,6 +141,8 @@ not bundle `src/tools/`.
 - `Search in Browser` (ctrl+shift+f): the URL it builds is checked, the press was
   not.
 - A page whose summary request fails: it should toast and pop to the root.
+- Windows: the extension only makes HTTPS requests and calls `open()`, but was
+  run on Linux only.
 
 The tool was called through `vicinae mcp`, the same tool registry the chat uses,
 with `{"query": "Belarusian language"}` and with `{"query": "Мінск", "language":

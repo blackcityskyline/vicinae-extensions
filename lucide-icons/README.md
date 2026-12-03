@@ -34,9 +34,13 @@ fetched together on the first open; the built SVG strings go into a namespaced
 `Cache`. After that the grid opens without the network.
 
 **Shortcuts are explicit.** `cmd` is written as `cmd` and maps to Ctrl on
-Linux; no per-platform shortcut objects.
+Linux and Windows; no per-platform shortcut objects.
 
 ## What leaves your machine
 
 Three GET requests to `lucide.dev`, once per day. Copy, paste and the browser
 action never send anything.
+
+## Not verified
+
+Windows: not exercised. The icon set is static and the network is one daily fetch.
