@@ -8,7 +8,8 @@
   ],
   "license": "MIT",
   "platforms": [
-    "Linux"
+    "Linux",
+    "Windows"
   ],
   "author": "black",
   "contributors": [
@@ -50,7 +51,7 @@
     "dev": "vici develop",
     "lint": "vici lint",
     "check": "tsc --noEmit -p tsconfig.json --noUnusedLocals",
-    "test": "tsx test/url.test.ts && tsx test/profile.test.ts && tsx test/favicon.test.ts && tsx test/history.test.ts"
+    "test": "tsx test/url.test.ts && tsx test/profile.test.ts && tsx test/platform.test.ts && tsx test/favicon.test.ts && tsx test/history.test.ts"
   },
   "dependencies": {
     "@vicinae/api": "^0.29.0"

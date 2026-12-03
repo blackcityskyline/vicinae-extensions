@@ -8,13 +8,18 @@ Adapted from this repository's Little Chrome.
 
 ## Requirements
 
-- Zen Browser 1.25b or newer.
+- Zen Browser 1.25b or newer, on Linux or Windows.
 - **Settings → Links → “Links from other apps open in Little Zen”** enabled.
   The extension hands the URL to the browser's command line, which Zen routes
   exactly like a link from another application. With the setting off, the page
   opens as a normal tab instead.
 - `sqlite3` for history suggestions; without it windows still open and the list
   says what is missing.
+
+On Linux Zen's profiles live in `~/.config/zen` (`$XDG_CONFIG_HOME/zen`). On
+Windows they live in `%APPDATA%\zen`; `zen.exe` is looked for on `PATH` and in
+`%PROGRAMFILES%\Zen Browser`, `%PROGRAMFILES(X86)%\Zen Browser` and
+`%LOCALAPPDATA%\Zen Browser`, because the installer does not add it to `PATH`.
 
 ## Commands
 
@@ -30,7 +35,7 @@ other domains get `https://`; anything else is a search.
 
 ## Preferences
 
-None. The profile `zen-browser` opens is read from `profiles.ini`, and Little Zen
+None. The profile the browser opens is read from `profiles.ini`, and Little Zen
 remembers its own window size.
 
 ## Hiding suggestions
@@ -62,3 +67,6 @@ queried locally; favicons go to the extension's support directory.
   checked against fixture databases.
 - Only the profile `profiles.ini` marks as default was used; a second profile is
   covered by unit checks, not by launching with it.
+- Windows discovery and the `%APPDATA%\zen` profile root are covered by a check
+  that simulates the platform and a fake `zen.exe`; Zen was never launched on
+  Windows, and neither was `sqlite3.exe`.

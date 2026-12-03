@@ -2,14 +2,18 @@ import { accessSync, constants, existsSync, readFileSync, readdirSync, statSync 
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 
+import { configRoot, windowsZenDirs } from "~/utils/platform-paths.ts";
 import { parseIni, pickProfile, type ProfileEntry } from "~/utils/profile.ts";
 
-const BINARIES = ["zen-browser", "zen"];
+const WINDOWS = process.platform === "win32";
 
-const configRoot = (): string => process.env["XDG_CONFIG_HOME"] || join(homedir(), ".config");
+/** The executable the browser installs, which is also what an error should tell the user to install. */
+export const BINARY = WINDOWS ? "zen.exe" : "zen-browser";
+
+const BINARIES = WINDOWS ? [BINARY] : [BINARY, "zen"];
 
 function zenDir(): string {
-  return join(configRoot(), "zen");
+  return join(configRoot(process.platform, process.env, homedir()), "zen");
 }
 
 function isExecutable(path: string): boolean {
@@ -21,9 +25,12 @@ function isExecutable(path: string): boolean {
   }
 }
 
-/** Absolute path of an executable found on `PATH` or in `~/.local/bin`. */
+/** Absolute path of an executable found on `PATH`, in `~/.local/bin`, or in an install directory. */
 function findExecutable(names: readonly string[]): string | undefined {
-  const dirs = [...(process.env["PATH"] ?? "").split(delimiter), join(homedir(), ".local", "bin")];
+  const dirs = [
+    ...(process.env["PATH"] ?? "").split(delimiter),
+    ...(WINDOWS ? windowsZenDirs(process.env, homedir()) : [join(homedir(), ".local", "bin")]),
+  ];
   for (const name of names) {
     for (const dir of dirs) {
       const path = join(dir, name);

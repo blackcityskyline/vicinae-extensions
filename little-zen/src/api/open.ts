@@ -1,4 +1,4 @@
-import { findZen, currentProfile, type ZenProfile } from "~/api/browser.ts";
+import { BINARY, findZen, currentProfile, type ZenProfile } from "~/api/browser.ts";
 import { openLittleWindow } from "~/api/launch.ts";
 
 export interface ZenContext {
@@ -12,7 +12,7 @@ type ContextResult = { context: ZenContext } | { error: string };
 export function resolveContext(): ContextResult {
   const zen = findZen();
   if (!zen) {
-    return { error: "Zen Browser was not found. Install it or put `zen-browser` on PATH." };
+    return { error: `Zen Browser was not found. Install it or put \`${BINARY}\` on PATH.` };
   }
   const profile = currentProfile(zen.dir);
   if (!profile) {
