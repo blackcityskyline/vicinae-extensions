@@ -1,7 +1,8 @@
 import { Action, ActionPanel, Icon, List } from "@vicinae/api";
 import { useCachedPromise } from "@raycast/utils";
 
-import { applyProfile, getStatus } from "~/api/vectis";
+import { applyProfile, getFreqCaps, getStatus } from "~/api/vectis";
+import CapForm from "~/components/CapForm";
 import GpuModeList from "~/components/GpuModeList";
 import StatusDetail from "~/components/StatusDetail";
 import TdpForm from "~/components/TdpForm";
@@ -27,6 +28,8 @@ function profileIcon(profile: PowerProfile) {
 
 export default function VectisCommand() {
   const { data, isLoading, error, revalidate } = useCachedPromise(getStatus);
+  const capsResult = useCachedPromise(getFreqCaps);
+  const caps = capsResult.data?.ok ? capsResult.data.value : null;
 
   // A missing CLI surfaces as a thrown error, a stopped daemon as a classified
   // failure. They need different messages, so they are not merged.
@@ -123,6 +126,29 @@ export default function VectisCommand() {
                 title="Set Power Limit" shortcut={{ modifiers: ["ctrl"], key: "g" }}
                 icon={Icon.LightBulb}
                 target={<TdpForm onSaved={revalidate} />}
+              />
+              <Action.Push title="Show Status" shortcut={{ modifiers: ["ctrl"], key: "l" }} icon={Icon.Info01} target={<StatusDetail />} />
+            </ActionPanel>
+          }
+        />
+      </List.Section>
+
+      <List.Section title="Frequency Cap" subtitle="Per-profile CPU ceiling in MHz (0 = no cap)">
+        <List.Item
+          title="Set Frequency Cap"
+          subtitle="Cap each profile's max clock; applied on profile switch and via PPD"
+          icon={Icon.Gauge}
+          accessories={
+            caps && status?.activeProfile
+              ? [{ text: caps[status.activeProfile] === 0 ? "no cap" : `${caps[status.activeProfile]} MHz` }]
+              : []
+          }
+          actions={
+            <ActionPanel>
+              <Action.Push
+                title="Set Frequency Cap" shortcut={{ modifiers: ["ctrl"], key: "f" }}
+                icon={Icon.Gauge}
+                target={<CapForm onSaved={revalidate} activeProfile={status?.activeProfile ?? null} caps={caps} />}
               />
               <Action.Push title="Show Status" shortcut={{ modifiers: ["ctrl"], key: "l" }} icon={Icon.Info01} target={<StatusDetail />} />
             </ActionPanel>

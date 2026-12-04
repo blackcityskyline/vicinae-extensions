@@ -4,6 +4,8 @@ import {
   POWER_PROFILES,
   GPU_MODES,
   classifyFailure,
+  capArgs,
+  parseFreqCaps,
   deviceClassLabel,
   gpuArgs,
   gpuDevicesMarkdown,
@@ -536,3 +538,17 @@ check("an unknown selector state falls back to what the row already said", () =>
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exitCode = 1;
+// --- per-profile frequency caps ---
+
+{
+  const args = capArgs("balanced", 1800);
+  assert.deepEqual(args, ["cap", "balanced", "1800"], "cap builds the CLI argv");
+  assert.equal(capArgs("nope", 1800), null, "unknown profile yields null");
+  assert.equal(capArgs("balanced", -1), null, "negative cap yields null");
+  assert.equal(capArgs("balanced", 1.5), null, "decimal cap yields null");
+
+  const parsed = parseFreqCaps('{"powersave":1500,"balanced":0,"performance":3100}');
+  assert.deepEqual(parsed, { powersave: 1500, balanced: 0, performance: 3100 }, "caps parse");
+  assert.equal(parseFreqCaps("not json"), null, "bad json yields null");
+  assert.equal(parseFreqCaps('{"powersave":1500}'), null, "missing fields yield null");
+}

@@ -544,3 +544,42 @@ export function statusMarkdown(status: DaemonStatus): string {
 
   return lines.join("\n");
 }
+// ---------------------------------------------------------------------------
+// Per-profile frequency caps
+// ---------------------------------------------------------------------------
+
+export type FreqCaps = { powersave: number; balanced: number; performance: number };
+
+/**
+ * Builds `vectis cap <profile> <mhz>`.
+ *
+ * Returns null for an unknown profile or a value that cannot be a u32, so a bad
+ * argument never reaches the daemon. 0 is a valid cap meaning "no cap".
+ */
+export function capArgs(profile: string, mhz: number): string[] | null {
+  if (!isPowerProfile(profile)) return null;
+  if (!Number.isInteger(mhz) || mhz < 0 || mhz > MAX_U32) return null;
+  return ["cap", profile, String(mhz)];
+}
+
+function requiredNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+/** Parses `vectis cap` JSON (all three profiles, MHz; 0 = no cap). */
+export function parseFreqCaps(json: string): FreqCaps | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  if (!isRecord(raw)) return null;
+
+  const powersave = requiredNumber(raw.powersave);
+  const balanced = requiredNumber(raw.balanced);
+  const performance = requiredNumber(raw.performance);
+  if (powersave === undefined || balanced === undefined || performance === undefined) return null;
+
+  return { powersave, balanced, performance };
+}

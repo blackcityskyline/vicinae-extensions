@@ -3,14 +3,16 @@ import { accessSync, constants, existsSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  capArgs,
   classifyFailure,
   gpuArgs,
+  parseFreqCaps,
   parseGpuDevices,
   parseStatus,
   profileArgs,
   tdpArgs,
 } from "~/utils/vectis";
-import type { DaemonStatus, Failure, GpuDevice, GpuModeValue, PowerProfileValue, TdpInput } from "~/utils/vectis";
+import type { DaemonStatus, Failure, FreqCaps, GpuDevice, GpuModeValue, PowerProfileValue, TdpInput } from "~/utils/vectis";
 
 /** Every call returns a result rather than throwing, so callers branch on the failure. */
 export type VectisResult<T> = { ok: true; value: T } | { ok: false; failure: Failure };
@@ -135,4 +137,15 @@ export async function clearGpuPending(): Promise<VectisResult<boolean>> {
   const result = await vectis(["gpu-cancel"], (stdout) => stdout.trim());
   if (!result.ok) return result;
   return { ok: true, value: /no GPU switch was queued/i.test(result.value) === false };
+}
+export function getFreqCaps(): Promise<VectisResult<FreqCaps>> {
+  return vectis(["cap"], parseFreqCaps);
+}
+
+export function setFreqCap(profile: PowerProfileValue, mhz: number): Promise<VectisResult<string>> {
+  const args = capArgs(profile, mhz);
+  if (args === null) {
+    return Promise.resolve({ ok: false, failure: { kind: "unknown", message: "That is not a valid cap." } });
+  }
+  return vectis(args, (stdout) => stdout.trim());
 }
