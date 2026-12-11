@@ -268,6 +268,31 @@ function DeviceListItem({
 	toggleDetails: () => void;
 	connectionToggleable: boolean;
 }) {
+	const connectAction = (
+		<Action
+			title={device.connected ? "Reconnect" : "Connect"}
+			icon={device.connected ? Icon.ArrowClockwise : Icon.Wifi}
+			shortcut={{ modifiers: ["ctrl"], key: "c" }}
+			onAction={createDeviceActionHandler(
+				device.connected ? "reconnect" : "connect",
+				device,
+				refreshDevices,
+			)}
+		/>
+	);
+	const disconnectAction = (
+		<Action
+			title="Disconnect"
+			icon={Icon.WifiDisabled}
+			style="destructive"
+			shortcut={{ modifiers: ["ctrl"], key: "d" }}
+			onAction={createDeviceActionHandler(
+				"disconnect",
+				device,
+				refreshDevices,
+			)}
+		/>
+	);
 	return (
 		<List.Item
 			key={device.mac}
@@ -318,29 +343,15 @@ function DeviceListItem({
 							shortcut={{ modifiers: ["ctrl"], key: "c" }}
 							onAction={createToggleConnectionHandler(device, refreshDevices)}
 						/>
+					) : device.connected ? (
+						<>
+							{disconnectAction}
+							{connectAction}
+						</>
 					) : (
 						<>
-							<Action
-								title="Disconnect"
-								icon={Icon.WifiDisabled}
-								style="destructive"
-								shortcut={{ modifiers: ["ctrl"], key: "d" }}
-								onAction={createDeviceActionHandler(
-									"disconnect",
-									device,
-									refreshDevices,
-								)}
-							/>
-							<Action
-								title={device.connected ? "Reconnect" : "Connect"}
-								icon={device.connected ? Icon.ArrowClockwise : Icon.Wifi}
-								shortcut={{ modifiers: ["ctrl"], key: "c" }}
-								onAction={createDeviceActionHandler(
-									device.connected ? "reconnect" : "connect",
-									device,
-									refreshDevices,
-								)}
-							/>
+							{connectAction}
+							{disconnectAction}
 						</>
 					)}
 					<Action
