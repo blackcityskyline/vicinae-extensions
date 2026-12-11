@@ -20,6 +20,9 @@ const CANDIDATES: readonly string[] = [
 
 type Answer = { ok: true; data: unknown } | { ok: false; error: string };
 
+/** Beyond any measured answer, short enough that a stalled call says so instead of spinning. */
+const ANSWER_LIMIT = 60_000;
+
 export function call<T>(
   command: string,
   args: Record<string, unknown> = {},
@@ -50,6 +53,11 @@ function attempt<T>(
 
     let answer = "";
     let trouble = "";
+    // a request that never answers must not leave a pane on "Loading" for the session
+    const limit = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new Error(`${binary} did not answer ${command} within ${ANSWER_LIMIT / 1000}s`));
+    }, ANSWER_LIMIT);
     child.stdout.on("data", (chunk: Buffer) => {
       answer += chunk.toString();
     });
@@ -57,6 +65,7 @@ function attempt<T>(
       trouble += chunk.toString();
     });
     child.on("error", (error: NodeJS.ErrnoException) => {
+      clearTimeout(limit);
       // a missing file is the one thing another install spot can fix
       if (error.code === "ENOENT" && index + 1 < CANDIDATES.length) {
         resolve(attempt<T>(index + 1, command, args, auth));
@@ -69,6 +78,7 @@ function attempt<T>(
       );
     });
     child.on("close", (code) => {
+      clearTimeout(limit);
       const text = answer.trim();
       if (text === "") {
         reject(new Error(trouble.trim() || `${binary} answered nothing (exit ${code ?? "?"})`));

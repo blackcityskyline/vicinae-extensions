@@ -65,9 +65,14 @@ Qt's SVG module does not load remote images, so a data-URI card cannot reference
   4:3 one as a fallback: `hqdefault` bakes black bars into the picture, and not
   every upload has the big one (12 of 99 in one real queue). Measure that before
   trusting either.
-- Because every pane mounts, fetch only for the selected row:
-  `onSelectionChange` + `List.Item id`, the card for the selected row, plain
-  markdown for the rest. Otherwise opening a hundred-row queue downloads a
+- Album art is the exception: ask for the size the card draws, not the 544×544
+  YouTube sends with a row (`paneCoverUrl`). A video's frame has no 16:9 size in
+  between 320×180 and 1280×720, so it keeps the one it came with.
+- Because every pane mounts, fill one only for the selected row:
+  `onSelectionChange` + `List.Item id`. Every row keeps the `List.Item.Detail`
+  child, empty (`markdown=""`) until it is the selected one; dropping the child
+  instead leaves the pane blank. Only the selected row's card is built and only
+  its cover downloaded. Otherwise opening a hundred-row queue downloads a
   hundred covers.
 
 ## Layout that reads well

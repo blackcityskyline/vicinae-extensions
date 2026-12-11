@@ -29,6 +29,7 @@ import {
   previewAlbums,
   previewArtists,
   previewCharts,
+  keptRows,
   previewFor,
   previewGenres,
   previewHistory,
@@ -72,6 +73,7 @@ import {
   musicBrowseUrl,
   musicPlaylistUrl,
   iconUrl,
+  paneCoverUrl,
   musicTrackUrl,
   totalDuration,
   durationText,
@@ -270,27 +272,32 @@ function iconFor(thumbnails: MusicThumbnail[], fallback: Icon) {
  * in a card and goes under the two.
  */
 function Detail({
+  open = true,
   title,
   subtitle,
   thumbnails,
   description,
   fields = [],
 }: {
+  open?: boolean;
   title: string;
   subtitle?: string;
   thumbnails: MusicThumbnail[];
   description?: string;
   fields?: Field[];
 }) {
-  const markdown = useTrackPane({
-    cover: thumbnailOf(thumbnails),
-    title,
-    subtitle,
-    description,
-    rows: fields.map((field): Row => [field.title, field.text]),
-  });
+  const markdown = useTrackPane(
+    {
+      cover: paneCoverUrl(thumbnailOf(thumbnails)),
+      title,
+      subtitle,
+      description,
+      rows: fields.map((field): Row => [field.title, field.text]),
+    },
+    open,
+  );
 
-  return <List.Item.Detail markdown={markdown} />;
+  return <List.Item.Detail markdown={open ? markdown : ""} />;
 }
 
 /** Loads a page once; `load` must be stable for the lifetime of the view. */
@@ -346,11 +353,13 @@ function previewForPage(browseId: string): () => Promise<PreviewRow[]> {
  * and a cached page is fetched once per command process.
  */
 function PreviewDetail({
+  open = true,
   title,
   description,
   load,
   cacheKey,
 }: {
+  open?: boolean;
   title: string;
   description: string;
   load: () => Promise<PreviewRow[]>;
@@ -364,7 +373,13 @@ function PreviewDetail({
 
   useEffect(() => {
     let cancelled = false;
-    setRows(undefined);
+    if (!open) {
+      setRows(undefined);
+      setProblem(null);
+      return;
+    }
+    // the lines the last command drew for this page, so the pane is not a spinner
+    setRows(cacheKey === undefined ? undefined : keptRows(cacheKey));
     setProblem(null);
 
     const promise = cacheKey ? previewFor(cacheKey, loader.current) : loader.current();
@@ -380,7 +395,7 @@ function PreviewDetail({
     return () => {
       cancelled = true;
     };
-  }, [cacheKey]);
+  }, [cacheKey, open]);
 
   const note =
     problem !== null
@@ -392,7 +407,8 @@ function PreviewDetail({
           : undefined;
   const lines = (rows ?? []).map((row): PreviewLine => [row.title, row.subtitle ?? ""]);
 
-  return <List.Item.Detail markdown={previewMarkdown(title, description, lines, note)} />;
+  const md = previewMarkdown(title, description, lines, note);
+  return <List.Item.Detail markdown={open ? md : ""} />;
 }
 
 function artistsOf(artists: { name: string }[]): string {
@@ -438,7 +454,7 @@ function artistFields(artist: MusicArtist): Field[] {
   return artist.subscribers ? [{ title: "Subscribers", text: artist.subscribers }] : [];
 }
 
-function TrackRow({ track, config }: { track: MusicTrack; config: MusicConfig }) {
+function TrackRow({ track, open, config }: { track: MusicTrack; open: boolean; config: MusicConfig }) {
   const videoId = track.videoId;
   if (!videoId) return null;
   const url = musicTrackUrl(videoId);
@@ -448,11 +464,20 @@ function TrackRow({ track, config }: { track: MusicTrack; config: MusicConfig })
 
   return (
     <List.Item
+      id={trackKey(track)}
       title={track.title}
       subtitle={artists || undefined}
       icon={iconFor(track.thumbnails, Icon.Music)}
       keywords={track.artists.map((artist) => artist.name)}
-      detail={<Detail title={track.title} subtitle={artists} thumbnails={track.thumbnails} fields={trackFields(track)} />}
+      detail={
+        <Detail
+          open={open}
+          title={track.title}
+          subtitle={artists}
+          thumbnails={track.thumbnails}
+          fields={trackFields(track)}
+        />
+      }
       actions={
         <ActionPanel>
           <Action title="Play" icon={Icon.Play} shortcut="open" onAction={() => startTrack(track, config)} />
@@ -506,17 +531,19 @@ function TrackRow({ track, config }: { track: MusicTrack; config: MusicConfig })
   );
 }
 
-function AlbumRow({ album, ...props }: Props & { album: MusicAlbum }) {
+function AlbumRow({ album, open, ...props }: Props & { album: MusicAlbum; open: boolean }) {
   const url = musicBrowseUrl(album.browseId);
   const playlistId = album.playlistId;
   return (
     <List.Item
+      id={albumKey(album)}
       title={album.title}
       subtitle={artistsOf(album.artists) || undefined}
       icon={iconFor(album.thumbnails, Icon.Music)}
       keywords={album.artists.map((artist) => artist.name)}
       detail={
         <Detail
+          open={open}
           title={album.title}
           subtitle={artistsOf(album.artists)}
           thumbnails={album.thumbnails}
@@ -592,15 +619,12 @@ function usePlaylistPage(
 
 function PlaylistRow({
   playlist,
-  selected,
+  open,
   ...props
-}: Props & { playlist: MusicPlaylist; selected?: boolean }) {
+}: Props & { playlist: MusicPlaylist; open: boolean }) {
   const url = musicPlaylistUrl(playlist.id);
   // a row whose length is already known draws its card complete; only a row without one asks
-  const { page, failed } = usePlaylistPage(
-    playlist.id,
-    selected === true && playlist.duration === undefined,
-  );
+  const { page, failed } = usePlaylistPage(playlist.id, open && playlist.duration === undefined);
   const shown = page?.playlist ?? playlist;
   // a page that names no owner or count must not take the ones the list already had
   const author = shown.author ?? playlist.author;
@@ -608,7 +632,7 @@ function PlaylistRow({
   // the card is drawn once and complete: a pane that grows a `Duration` a second later is the
   // thing this row exists to avoid
   const card =
-    shown.duration === undefined && !failed ? undefined : (
+    !open || (shown.duration === undefined && !failed) ? undefined : (
       <Detail
         title={shown.title}
         thumbnails={shown.thumbnails}
@@ -669,7 +693,7 @@ function PlaylistRow({
   );
 }
 
-function PageRow({ page, ...props }: Props & { page: MusicPageRef }) {
+function PageRow({ page, open, ...props }: Props & { page: MusicPageRef; open: boolean }) {
   const url = musicBrowseUrl(page.browseId);
   const target =
     page.pageType === "artist" ? (
@@ -680,10 +704,12 @@ function PageRow({ page, ...props }: Props & { page: MusicPageRef }) {
 
   return (
     <List.Item
+      id={pageKey(page)}
       title={page.title}
       icon={iconFor(page.thumbnails, PAGE_ICONS[page.pageType])}
       detail={
         <Detail
+          open={open}
           title={page.title}
           thumbnails={page.thumbnails}
           fields={[{ title: "Type", text: PAGE_NAMES[page.pageType] }]}
@@ -710,30 +736,46 @@ function PageRow({ page, ...props }: Props & { page: MusicPageRef }) {
 }
 
 function ItemRow({ item, selected, ...props }: Props & { item: MusicItem; selected?: string }) {
-  if ("track" in item) return <TrackRow track={item.track} config={props.config} />;
-  if ("album" in item) return <AlbumRow album={item.album} {...props} />;
-  if ("playlist" in item) {
-    return <PlaylistRow playlist={item.playlist} selected={selected === itemKey(item)} {...props} />;
-  }
-  return <PageRow page={item.page} {...props} />;
+  const open = selected === itemKey(item);
+  if ("track" in item) return <TrackRow track={item.track} open={open} config={props.config} />;
+  if ("album" in item) return <AlbumRow album={item.album} open={open} {...props} />;
+  if ("playlist" in item) return <PlaylistRow playlist={item.playlist} open={open} {...props} />;
+  return <PageRow page={item.page} open={open} {...props} />;
+}
+
+/** A row's id, which is also the id `onSelectionChange` reports for it. */
+function trackKey(track: MusicTrack): string {
+  return `track:${track.videoId ?? track.title}`;
+}
+
+function albumKey(album: MusicAlbum): string {
+  return `album:${album.browseId}`;
+}
+
+function pageKey(page: MusicPageRef): string {
+  return `page:${page.browseId}:${page.title}`;
 }
 
 function itemKey(item: MusicItem): string {
-  if ("track" in item) return `track:${item.track.videoId ?? item.track.title}`;
-  if ("album" in item) return `album:${item.album.browseId}`;
+  if ("track" in item) return trackKey(item.track);
+  if ("album" in item) return albumKey(item.album);
   if ("playlist" in item) return `playlist:${item.playlist.id}`;
-  return `page:${item.page.browseId}:${item.page.title}`;
+  return pageKey(item.page);
 }
 
 /**
  * The row whose pane is on screen. A list opens with its first row showing and
- * does not always report that, so the first row counts as selected until the
- * cursor moves.
+ * does not always report that, so `first` counts as selected until the cursor
+ * moves.
  */
+function useRowSelection(first?: string): [string | undefined, (id: string | undefined) => void] {
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  return [picked ?? first, setPicked];
+}
+
 function useSelectedRow(items: MusicItem[]): [string | undefined, (id: string) => void] {
-  const [selected, setSelected] = useState<string | undefined>(undefined);
   const first = items[0];
-  return [selected ?? (first ? itemKey(first) : undefined), setSelected];
+  return useRowSelection(first ? itemKey(first) : undefined);
 }
 
 function ShelfSections({
@@ -791,6 +833,8 @@ function AlbumView({ browseId, title, ...props }: Props & { browseId: string; ti
   const album = value?.album;
   const playlistId = album?.playlistId;
   const playlistUrl = playlistId ? musicPlaylistUrl(playlistId) : undefined;
+  // the album's own row is the first one, and the list opens with it showing
+  const [selected, select] = useRowSelection("album");
 
   return (
     <List
@@ -798,15 +842,18 @@ function AlbumView({ browseId, title, ...props }: Props & { browseId: string; ti
       isLoading={isLoading}
       isShowingDetail
       searchBarPlaceholder="Filter the album"
+      onSelectionChange={select}
     >
       {album ? (
         <List.Section title={album.kind}>
           <List.Item
+            id="album"
             title={album.title}
             subtitle={artistsOf(album.artists)}
             icon={iconFor(album.thumbnails, Icon.Music)}
             detail={
               <Detail
+                open={selected === "album"}
                 title={album.title}
                 subtitle={artistsOf(album.artists)}
                 thumbnails={album.thumbnails}
@@ -868,7 +915,12 @@ function AlbumView({ browseId, title, ...props }: Props & { browseId: string; ti
       {(value?.tracks.length ?? 0) > 0 ? (
         <List.Section title="Tracks">
           {(value?.tracks ?? []).map((track, index) => (
-            <TrackRow key={`${track.videoId ?? track.title}:${index}`} track={track} config={props.config} />
+            <TrackRow
+              key={`${track.videoId ?? track.title}:${index}`}
+              track={track}
+              open={selected === trackKey(track)}
+              config={props.config}
+            />
           ))}
         </List.Section>
       ) : null}
@@ -932,6 +984,8 @@ function PlaylistView({
   };
 
   const playlist = detail?.playlist;
+  // the playlist's own row is the first one, and the list opens with it showing
+  const [selected, select] = useRowSelection("playlist");
 
   return (
     <List
@@ -940,14 +994,17 @@ function PlaylistView({
       isShowingDetail
       searchBarPlaceholder="Filter the playlist"
       pagination={token ? { hasMore: true, onLoadMore: loadMore } : undefined}
+      onSelectionChange={select}
     >
       {playlist ? (
         <List.Section title="Playlist">
           <List.Item
+            id="playlist"
             title={playlist.title}
             icon={iconFor(playlist.thumbnails, Icon.BulletPoints)}
             detail={
               <Detail
+                open={selected === "playlist"}
                 title={playlist.title}
                 thumbnails={playlist.thumbnails}
                 description={detail?.description}
@@ -996,7 +1053,12 @@ function PlaylistView({
       {tracks.length > 0 ? (
         <List.Section title="Tracks">
           {tracks.map((track, index) => (
-            <TrackRow key={`${track.videoId ?? track.title}:${index}`} track={track} config={props.config} />
+            <TrackRow
+              key={`${track.videoId ?? track.title}:${index}`}
+              track={track}
+              open={selected === trackKey(track)}
+              config={props.config}
+            />
           ))}
         </List.Section>
       ) : null}
@@ -1008,6 +1070,8 @@ function PlaylistView({
 function ArtistView({ browseId, title, ...props }: Props & { browseId: string; title: string }) {
   const load = useCallback(() => musicArtist(browseId), [browseId]);
   const { value, problem, isLoading } = useLoaded(load);
+  // the artist's own row is the first one, and the list opens with it showing
+  const [selected, select] = useRowSelection("artist");
 
   return (
     <List
@@ -1015,15 +1079,18 @@ function ArtistView({ browseId, title, ...props }: Props & { browseId: string; t
       isLoading={isLoading}
       isShowingDetail
       searchBarPlaceholder="Filter the artist's songs and releases"
+      onSelectionChange={select}
     >
       {value ? (
         <List.Section title={value.name}>
           <List.Item
+            id="artist"
             title={value.name}
             subtitle={value.subscribers}
             icon={iconFor(value.thumbnails, Icon.PersonCircle)}
             detail={
               <Detail
+                open={selected === "artist"}
                 title={value.name}
                 subtitle={value.subscribers}
                 thumbnails={value.thumbnails}
@@ -1047,21 +1114,26 @@ function ArtistView({ browseId, title, ...props }: Props & { browseId: string; t
       {value && value.topTracks.length > 0 ? (
         <List.Section title="Top songs">
           {value.topTracks.map((track, index) => (
-            <TrackRow key={`${track.videoId ?? track.title}:${index}`} track={track} config={props.config} />
+            <TrackRow
+              key={`${track.videoId ?? track.title}:${index}`}
+              track={track}
+              open={selected === trackKey(track)}
+              config={props.config}
+            />
           ))}
         </List.Section>
       ) : null}
       {value && value.albums.length > 0 ? (
         <List.Section title="Albums">
           {value.albums.map((album) => (
-            <AlbumRow key={album.browseId} album={album} {...props} />
+            <AlbumRow key={album.browseId} album={album} open={selected === albumKey(album)} {...props} />
           ))}
         </List.Section>
       ) : null}
       {value && value.singles.length > 0 ? (
         <List.Section title="Singles & EPs">
           {value.singles.map((album) => (
-            <AlbumRow key={album.browseId} album={album} {...props} />
+            <AlbumRow key={album.browseId} album={album} open={selected === albumKey(album)} {...props} />
           ))}
         </List.Section>
       ) : null}
@@ -1083,7 +1155,7 @@ function ArtistView({ browseId, title, ...props }: Props & { browseId: string; t
                       title={`All releases · ${value.name}`}
                       {...props}
                     />
-                  }
+            }
                 />
               </ActionPanel>
             }
@@ -1103,6 +1175,8 @@ function DiscographyView({
   const load = useCallback(() => musicDiscography(channelId), [channelId]);
   const { value, problem, isLoading } = useLoaded(load);
   const albums = value ?? [];
+  const firstAlbum = albums[0];
+  const [selected, select] = useRowSelection(firstAlbum ? albumKey(firstAlbum) : undefined);
 
   return (
     <List
@@ -1110,11 +1184,12 @@ function DiscographyView({
       isLoading={isLoading}
       isShowingDetail
       searchBarPlaceholder="Filter the releases"
+      onSelectionChange={select}
     >
       {albums.length > 0 ? (
         <List.Section title="Releases">
           {albums.map((album) => (
-            <AlbumRow key={album.browseId} album={album} {...props} />
+            <AlbumRow key={album.browseId} album={album} open={selected === albumKey(album)} {...props} />
           ))}
         </List.Section>
       ) : null}
@@ -1267,7 +1342,15 @@ function AddToPlaylistView({ track, config }: { track: MusicTrack; config: Music
   );
 }
 
-function PlayedRow({ played, config }: { played: ReturnType<typeof readHistory>[number]; config: MusicConfig }) {
+function PlayedRow({
+  played,
+  open,
+  config,
+}: {
+  played: ReturnType<typeof readHistory>[number];
+  open: boolean;
+  config: MusicConfig;
+}) {
   const track: MusicTrack = {
     videoId: played.videoId,
     title: played.title,
@@ -1277,7 +1360,7 @@ function PlayedRow({ played, config }: { played: ReturnType<typeof readHistory>[
     kind: "song",
   };
 
-  return <TrackRow track={track} config={config} />;
+  return <TrackRow track={track} open={open} config={config} />;
 }
 
 /** The cookie sign-in the manifest describes, run once per command process and again on demand. */
@@ -1335,11 +1418,24 @@ export default function MusicCommand() {
   const [shelves, setShelves] = useState<MusicShelf[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
-  const [selected, select] = useSelectedRow(shelves.flatMap((shelf) => shelf.items));
   const trimmed = text.trim();
+  const firstShelf = shelves[0]?.items[0];
+  const [picked, select] = useRowSelection();
   const signedIn = session.auth !== null;
+  // the home screen opens on its first row, a search on its first result
+  const opening =
+    trimmed.length === 0
+      ? signedIn
+        ? "home:now-playing"
+        : "home:sign-in"
+      : firstShelf
+        ? itemKey(firstShelf)
+        : undefined;
+  const selected = picked ?? opening;
 
   useEffect(() => {
+    // the rows a pick could name are gone: the pane follows the new first result
+    select(undefined);
     if (trimmed.length < 2) {
       lastQuery.current = trimmed;
       setShelves([]);
@@ -1403,10 +1499,12 @@ export default function MusicCommand() {
         <>
           <List.Section title="Player">
             <List.Item
+              id="home:now-playing"
               title="Now Playing"
               icon={Icon.Headphones}
               detail={
                 <PreviewDetail
+                  open={selected === "home:now-playing"}
                   title="Now Playing"
                   description="Controls the shared mpv; the list refreshes while it is open."
                   load={() => previewNowPlaying(config)}
@@ -1427,10 +1525,12 @@ export default function MusicCommand() {
           {signedIn ? (
             <List.Section title="Library">
               <List.Item
+                id="home:history"
                 title="History"
                 icon={Icon.Clock}
                 detail={
                   <PreviewDetail
+                    open={selected === "home:history"}
                     title="History"
                     description="The plays YouTube Music remembers, newest first."
                     load={previewHistory}
@@ -1449,10 +1549,12 @@ export default function MusicCommand() {
                 }
               />
               <List.Item
+                id="home:liked"
                 title="Liked songs"
                 icon={Icon.Heart}
                 detail={
                   <PreviewDetail
+                    open={selected === "home:liked"}
                     title="Liked songs"
                     description="Everything you gave a heart."
                     load={previewLiked}
@@ -1471,10 +1573,12 @@ export default function MusicCommand() {
                 }
               />
               <List.Item
+                id="home:albums"
                 title="Albums"
                 icon={Icon.Music}
                 detail={
                   <PreviewDetail
+                    open={selected === "home:albums"}
                     title="Albums"
                     description="The albums saved to your YouTube Music library."
                     load={previewAlbums}
@@ -1493,10 +1597,12 @@ export default function MusicCommand() {
                 }
               />
               <List.Item
+                id="home:artists"
                 title="Artists"
                 icon={Icon.PersonCircle}
                 detail={
                   <PreviewDetail
+                    open={selected === "home:artists"}
                     title="Artists"
                     description="The artists behind the songs in your library."
                     load={previewArtists}
@@ -1515,10 +1621,12 @@ export default function MusicCommand() {
                 }
               />
               <List.Item
+                id="home:playlists"
                 title="Playlists"
                 icon={Icon.BulletPoints}
                 detail={
                   <PreviewDetail
+                    open={selected === "home:playlists"}
                     title="Playlists"
                     description="The playlists saved to your YouTube Music library."
                     load={previewPlaylists}
@@ -1537,10 +1645,12 @@ export default function MusicCommand() {
                 }
               />
               <List.Item
+                id="home:subscriptions"
                 title="Subscriptions"
                 icon={Icon.Person}
                 detail={
                   <PreviewDetail
+                    open={selected === "home:subscriptions"}
                     title="Subscriptions"
                     description="The channels you follow on YouTube Music."
                     load={previewSubscriptions}
@@ -1564,6 +1674,7 @@ export default function MusicCommand() {
           ) : (
             <List.Section title="Account">
               <List.Item
+                id="home:sign-in"
                 title="Sign in to YouTube Music"
                 subtitle={
                   session.problem ??
@@ -1572,13 +1683,17 @@ export default function MusicCommand() {
                 icon={Icon.Person}
                 detail={
                   <List.Item.Detail
-                    markdown={[
-                      "**Sign in with cookies**",
-                      "YouTube Music's private API has no OAuth application; Google's OAuth tokens only open the public YouTube Data API, which has no library, history or playback.",
-                      "The extension reads the session from Firefox, Brave, Chrome, Chromium, Edge or Vivaldi, or from Sonora's stored session. Otherwise paste the `Cookie` header into the `Cookies` preference.",
-                      "1. Open `music.youtube.com` in the browser and sign in.",
-                      "2. Pick **Read Browser Cookies** here.",
-                    ].join("\n\n")}
+                    markdown={
+                      selected === "home:sign-in"
+                        ? [
+                            "**Sign in with cookies**",
+                            "YouTube Music's private API has no OAuth application; Google's OAuth tokens only open the public YouTube Data API, which has no library, history or playback.",
+                            "The extension reads the session from Firefox, Brave, Chrome, Chromium, Edge or Vivaldi, or from Sonora's stored session. Otherwise paste the `Cookie` header into the `Cookies` preference.",
+                            "1. Open `music.youtube.com` in the browser and sign in.",
+                            "2. Pick **Read Browser Cookies** here.",
+                          ].join("\n\n")
+                        : ""
+                    }
                   />
                 }
                 actions={
@@ -1609,7 +1724,12 @@ export default function MusicCommand() {
           {history.length > 0 ? (
             <List.Section title="Recently played">
               {history.slice(0, 10).map((played) => (
-                <PlayedRow key={played.videoId} played={played} config={config} />
+                <PlayedRow
+                  key={played.videoId}
+                  played={played}
+                  open={selected === `track:${played.videoId ?? played.title}`}
+                  config={config}
+                />
               ))}
             </List.Section>
           ) : null}
@@ -1617,16 +1737,19 @@ export default function MusicCommand() {
             {PAGES.map((page) => (
               <List.Item
                 key={page.title}
+                id={`home:browse:${page.browseId}`}
                 title={page.title}
                 subtitle={page.subtitle}
                 icon={page.icon}
                 detail={
-                  <PreviewDetail
-                    title={page.title}
-                    description={page.subtitle}
-                    load={previewForPage(page.browseId)}
-                    cacheKey={`browse:${page.browseId}`}
-                  />
+                  selected === `home:browse:${page.browseId}` ? (
+                    <PreviewDetail
+                      title={page.title}
+                      description={page.subtitle}
+                      load={previewForPage(page.browseId)}
+                      cacheKey={`browse:${page.browseId}`}
+                    />
+                  ) : undefined
                 }
                 actions={
                   <ActionPanel>

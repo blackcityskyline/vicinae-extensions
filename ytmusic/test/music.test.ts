@@ -59,6 +59,12 @@ function webp(width: number, height: number): Uint8Array {
   ]);
 }
 
+const boxPattern = new RegExp(`^<svg [^>]*width="${CARD_W * 2}" height="${CARD_H * 2}"`);
+
+/** A card's markdown is its own bytes: the pane sizes it from the SVG, not from a query. */
+const cardBox = (markdown: string) =>
+  decodeURIComponent(markdown.slice(markdown.indexOf(",") + 1).replace(/\)$/, ""));
+
 let failures = 0;
 function check(name: string, body: () => void) {
   try {
@@ -576,7 +582,7 @@ check("a preview pane is two cards, and a note replaces the lines it cannot show
 
   const pane = previewMarkdown("History", "The plays YouTube Music remembers, newest first.", lines);
   assert.equal(pane.split("\n\n").length, 2, "header card, then the list card");
-  assert.equal([...pane.matchAll(/raycast-height=180/g)].length, 2, "each card declares the box the pane gives it");
+  for (const card of pane.split("\n\n")) assert.match(cardBox(card), boxPattern, "each card declares the box the pane gives it");
 });
 
 check("a header card wraps its words to three lines and cuts the last", () => {
@@ -638,16 +644,18 @@ check("the info card keeps a title with markup intact, and stays one line", () =
 
 check("a card carries the box the pane must give it", () => {
   const markdown = cardToMarkdown(coverCard("", undefined));
-  assert.match(markdown, new RegExp(`^!\\[\\]\\(data:image/svg\\+xml\\?raycast-width=${CARD_W}&raycast-height=${CARD_H}#x,`));
+  assert.match(markdown, /^!\[\]\(data:image\/svg\+xml#x,/);
+  assert.doesNotMatch(markdown, /\?raycast-/, "0.31 strips everything after the last ? — payload included");
+  assert.match(cardBox(markdown), boxPattern);
 });
 
 check("free text sits at the foot of the facts card, not under it", () => {
   const facts = { title: "Stratosphere", subtitle: "Duster", rows: [["Type", "Album"]] as Row[] };
   const art = { href: "", size: undefined };
-  const heights = (markdown: string) => markdown.match(/raycast-height=(\d+)/g);
-
   const withText = paneMarkdown({ ...facts, description: "A *quiet* record, played loud." }, art);
-  assert.deepEqual(heights(withText), ["raycast-height=180", "raycast-height=180"]);
+  const boxes = withText.split("\n\n").map(cardBox);
+  assert.equal(boxes.length, 2);
+  for (const card of boxes) assert.match(card, boxPattern, "both cards ask for the same box");
   assert.equal(
     withText.split("\n\n").length,
     2,

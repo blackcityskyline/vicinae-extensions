@@ -21,7 +21,6 @@ export const CARD_H = 200;
  * bar would take the height the two cards need and leave a gap between them, so
  * the pane is cards top to bottom.
  */
-const COVER_H = 180;
 const INFO_H = 180;
 
 /** Inset of the framed cover from the card edge. */
@@ -57,19 +56,20 @@ export type Pane = {
   description?: string;
 };
 
-function useArtwork(url: string | undefined, fallback?: string): Artwork {
+function useArtwork(url: string | undefined, fallback: string | undefined, download: boolean): Artwork {
   const [art, setArt] = useState<Artwork>({ href: "" });
 
   useEffect(() => {
     let active = true;
     setArt({ href: "" });
+    if (!download) return;
     void artworkFor(url, fallback).then((found) => {
       if (active) setArt(found);
     });
     return () => {
       active = false;
     };
-  }, [url, fallback]);
+  }, [url, fallback, download]);
 
   return art;
 }
@@ -80,13 +80,15 @@ function useArtwork(url: string | undefined, fallback?: string): Artwork {
  */
 export function paneMarkdown(pane: Pane, art: Artwork): string {
   return [
-    cardToMarkdown(coverCard(art.href, art.size, COVER_H), COVER_H),
-    cardToMarkdown(infoCard(pane.title, pane.subtitle, pane.rows, pane.description), INFO_H),
+    cardToMarkdown(coverCard(art.href, art.size)),
+    cardToMarkdown(infoCard(pane.title, pane.subtitle, pane.rows, pane.description)),
   ].join("\n\n");
 }
 
-export function useTrackPane(pane: Pane): string {
-  return paneMarkdown(pane, useArtwork(pane.cover, pane.coverFallback));
+/** `download` is false for a row whose pane is not on screen: the card is
+ *  cheap, the cover is a picture fetched over the network. */
+export function useTrackPane(pane: Pane, download = true): string {
+  return paneMarkdown(pane, useArtwork(pane.cover, pane.coverFallback, download));
 }
 
 /**
@@ -251,7 +253,7 @@ export function coverCard(href: string, size: Size | undefined, height: number =
   }
 
   body += `</g>`;
-  return svg(height, body);
+  return svg(CARD_H, body);
 }
 
 /**
@@ -301,18 +303,19 @@ export function infoCard(
       `font-size="11" fill="${ink}" opacity="0.62">${escapeXml(line)}</text>`;
   });
 
-  return svg(INFO_H, body);
+  return svg(CARD_H, body);
 }
 
 /**
- * The card as markdown. The query goes after `data:image/svg+xml` and before the
- * comma that starts the payload, because that comma is where the parser splits
- * (`markdown-model.cpp` → `parseImageSize`); the `#x` fragment keeps the query
- * out of the encoded SVG.
+ * The card as markdown. No `?raycast-width=…` query: Vicinae 0.31 strips
+ * everything after the last `?` before it decodes a data URI
+ * (`markdown-model.cpp` → `stripSizeHints`), payload included, so a hinted card
+ * never loads and its spinner never stops. The card carries its own size
+ * (`svg()` draws 2× the card box), which is what the pane measures.
  */
-export function cardToMarkdown(card: string, height: number = CARD_H): string {
+export function cardToMarkdown(card: string): string {
   const encoded = encodeURIComponent(card).replace(/\(/g, "%28").replace(/\)/g, "%29");
-  return `![](data:image/svg+xml?raycast-width=${CARD_W}&raycast-height=${height}#x,${encoded})`;
+  return `![](data:image/svg+xml#x,${encoded})`;
 }
 
 /** A line of a page preview: what is on the page, and a word about it. */
@@ -337,7 +340,7 @@ export function headerCard(title: string, description: string): string {
       `fill="${ink}" opacity="0.62">${escapeXml(line)}</text>`;
   });
 
-  return svg(INFO_H, body);
+  return svg(CARD_H, body);
 }
 
 /**
@@ -348,7 +351,7 @@ export function headerCard(title: string, description: string): string {
 export function listCard(lines: PreviewLine[], note?: string): string {
   if (note !== undefined) {
     return svg(
-      INFO_H,
+      CARD_H,
       `<text x="${CARD_W / 2}" y="${INFO_H / 2 + 5}" font-family="${FONT}" font-size="13" ` +
         `fill="${ink}" opacity="0.5" text-anchor="middle">${escapeXml(cut(note, 54))}</text>`,
     );
@@ -369,13 +372,13 @@ export function listCard(lines: PreviewLine[], note?: string): string {
     }
   });
 
-  return svg(INFO_H, body);
+  return svg(CARD_H, body);
 }
 
 /** The preview pane: the page's header card over the card of what it holds. */
 export function previewMarkdown(title: string, description: string, lines: PreviewLine[], note?: string): string {
   return [
-    cardToMarkdown(headerCard(title, description), INFO_H),
-    cardToMarkdown(listCard(lines, note), INFO_H),
+    cardToMarkdown(headerCard(title, description)),
+    cardToMarkdown(listCard(lines, note)),
   ].join("\n\n");
 }

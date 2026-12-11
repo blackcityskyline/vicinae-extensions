@@ -1,3 +1,5 @@
+import { Cache } from "@vicinae/api";
+
 import { playerState } from "~/api/backend";
 import type { MusicConfig } from "~/api/player";
 import { readQueueTracks } from "~/api/queue";
@@ -5,14 +7,14 @@ import {
   LIKED_SONGS,
   LIBRARY_ALBUMS,
   LIBRARY_ARTISTS,
+  LIBRARY_PLAYLISTS,
   LIBRARY_SUBSCRIPTIONS,
   MUSIC_CHARTS,
   MUSIC_GENRES,
   MUSIC_HOME,
   musicBrowse,
   musicHistory,
-  musicLibraryItems,
-  musicLibraryPlaylists,
+  musicLibraryPreview,
   musicPlaylistPage,
 } from "~/api/ytmusic";
 import {
@@ -46,19 +48,55 @@ const PAGE_KIND: Record<MusicPageType, string | undefined> = {
 const LIMIT = 6;
 
 /**
- * A page preview is fetched the first time its row is selected. The cache is per command
- * process: reopening the launcher fetches again, while moving the selection does not.
+ * A page preview is fetched the first time its row is selected. The cache is the
+ * launcher's own, so it outlives the command process: a preview drawn in the last
+ * few minutes answers from disk without a request, and an older one is drawn at
+ * once and refreshed behind it.
  */
+const PREVIEW_TTL = 5 * 60 * 1000;
 const previews = new Map<string, Promise<PreviewRow[]>>();
+const stored = new Cache({ namespace: "page-previews", capacity: 256 * 1024 });
+
+type Kept = { at: number; rows: PreviewRow[] };
+
+/** What the last command drew for this page, so the pane has its lines before the fetch. */
+export function keptRows(key: string): PreviewRow[] | undefined {
+  const body = stored.get(key);
+  if (body === undefined) return undefined;
+  try {
+    return (JSON.parse(body) as Kept).rows;
+  } catch {
+    return undefined;
+  }
+}
 
 export function previewFor(key: string, load: () => Promise<PreviewRow[]>): Promise<PreviewRow[]> {
   const found = previews.get(key);
   if (found) return found;
 
-  const promise = load().catch((error: unknown) => {
-    previews.delete(key);
-    throw error;
-  });
+  const body = stored.get(key);
+  if (body !== undefined) {
+    try {
+      const kept = JSON.parse(body) as Kept;
+      if (Date.now() - kept.at < PREVIEW_TTL && Array.isArray(kept.rows)) {
+        const promise = Promise.resolve(kept.rows);
+        previews.set(key, promise);
+        return promise;
+      }
+    } catch {
+      // an unreadable entry is refetched below
+    }
+  }
+
+  const promise = load()
+    .then((rows) => {
+      stored.set(key, JSON.stringify({ at: Date.now(), rows } satisfies Kept));
+      return rows;
+    })
+    .catch((error: unknown) => {
+      previews.delete(key);
+      throw error;
+    });
   previews.set(key, promise);
   return promise;
 }
@@ -136,7 +174,7 @@ export function previewLiked(): Promise<PreviewRow[]> {
 }
 
 function previewLibrary(browseId: string, kind: string): Promise<PreviewRow[]> {
-  return musicLibraryItems(browseId).then((items) =>
+  return musicLibraryPreview(browseId).then((items) =>
     items.slice(0, LIMIT).map((item) => rowOfItem(item, kind)),
   );
 }
@@ -154,12 +192,14 @@ export function previewSubscriptions(): Promise<PreviewRow[]> {
 }
 
 export function previewPlaylists(): Promise<PreviewRow[]> {
-  return musicLibraryPlaylists().then((playlists) =>
-    playlists.slice(0, LIMIT).map((playlist) => ({
-      title: playlist.title,
-      subtitle: playlist.author ?? "Playlist",
-      thumbnail: coverOf(playlist.thumbnails),
-    })),
+  return musicLibraryPreview(LIBRARY_PLAYLISTS).then((items) =>
+    items
+      .flatMap((item) =>
+        "playlist" in item && item.playlist.id !== LIKED_SONGS
+          ? [rowOfItem(item, "Playlist")]
+          : [],
+      )
+      .slice(0, LIMIT),
   );
 }
 

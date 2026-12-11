@@ -182,6 +182,16 @@ function itemId(item: MusicItem): string {
 type LibraryPage = { items: MusicItem[]; continuation?: string };
 
 /**
+ * The first page of a library. A preview card draws six rows, and a library is
+ * five pages of answers a few megabytes each; the list that needs all of them
+ * asks `musicLibraryItems`.
+ */
+export function musicLibraryPreview(browseId: string): Promise<MusicItem[]> {
+  requireSignIn("your library");
+  return ask<LibraryPage>("library", { browseId }).then((answer) => answer.items);
+}
+
+/**
  * A signed-in library page. Later pages arrive as a continuation; they are walked until the
  * list runs out or `MAX_PAGES` is reached, and each one reaches the caller as it lands.
  */

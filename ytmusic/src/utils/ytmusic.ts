@@ -151,6 +151,21 @@ export function iconUrl(url: string, size = 128): string {
     .replace(/\/hqdefault\.jpg/, "/mqdefault.jpg");
 }
 
+/**
+ * The pane's cover at the size its card draws: 420×180 points, rasterised at 2×.
+ * The artwork YouTube sends with a row is 544×544 (or 1280×720 for a song), so
+ * a cover that big pays several times the pixels the card shows; the CDN takes
+ * the size in the URL. A video's frame has no 16:9 size in between and keeps
+ * the one it came with.
+ */
+const PANE_COVER = 360;
+
+export function paneCoverUrl(url: string | undefined): string | undefined {
+  return url?.replace(/=w(\d+)-h(\d+)/, (all, width: string) =>
+    Number(width) > PANE_COVER ? `=w${PANE_COVER}-h${PANE_COVER}` : all,
+  );
+}
+
 /** The song id behind a watch url; a playlist or browse url has none. */
 export function videoIdFromUrl(url: string): string | undefined {
   let parsed: URL;
