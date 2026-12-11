@@ -321,22 +321,22 @@ function DeviceListItem({
 					) : (
 						<>
 							<Action
-								title={device.connected ? "Reconnect" : "Connect"}
-								icon={device.connected ? Icon.ArrowClockwise : Icon.Wifi}
-								shortcut={{ modifiers: ["ctrl"], key: "c" }}
-								onAction={createDeviceActionHandler(
-									device.connected ? "reconnect" : "connect",
-									device,
-									refreshDevices,
-								)}
-							/>
-							<Action
 								title="Disconnect"
 								icon={Icon.WifiDisabled}
 								style="destructive"
 								shortcut={{ modifiers: ["ctrl"], key: "d" }}
 								onAction={createDeviceActionHandler(
 									"disconnect",
+									device,
+									refreshDevices,
+								)}
+							/>
+							<Action
+								title={device.connected ? "Reconnect" : "Connect"}
+								icon={device.connected ? Icon.ArrowClockwise : Icon.Wifi}
+								shortcut={{ modifiers: ["ctrl"], key: "c" }}
+								onAction={createDeviceActionHandler(
+									device.connected ? "reconnect" : "connect",
 									device,
 									refreshDevices,
 								)}
